@@ -4,6 +4,12 @@ Entries up to v0.3.6 are upstream AI Quota Deck by Joshua Wang; later ones belon
 
 ---
 
+## v0.5.4 - 2026-12-29
+
+- 橫條的 Muse 與 Grok Bot 也改用標誌，不再顯示英文縮寫。
+
+---
+
 ## v0.5.3 - 2026-12-29
 
 - 5 小時的重置時間改放在百分比下方。

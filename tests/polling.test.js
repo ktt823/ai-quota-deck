@@ -15,7 +15,6 @@ import {
 } from "../src/polling.js";
 import {
   aheadOfPace,
-  compactProviderName,
   compactWindowLabel,
   displayedPercent,
   hoverWindows,
@@ -139,14 +138,6 @@ test("Antigravity shows its Gemini pool and keeps the other for hover", () => {
   // Without a Gemini pool nothing is hidden behind the hover.
   assert.deepEqual(widgetWindows("antigravity", windows.slice(2)), [windows[2]]);
   assert.deepEqual(hoverWindows("antigravity", windows.slice(2)), []);
-});
-
-test("strip shortens provider titles and widget keeps the full name", () => {
-  assert.deepEqual(
-    WIDGET_PROVIDERS.map((provider) => compactProviderName(provider, true)),
-    ["CL", "CO", "AG", "MU", "GE", "GR", "GB"],
-  );
-  assert.equal(compactProviderName(WIDGET_PROVIDERS[0], false), "Claude");
 });
 
 test("widget colors match the extension thresholds", () => {
@@ -274,8 +265,8 @@ test("the widget shows a reset time only for a five-hour window in use", () => {
   assert.equal(sessionResetTime({ ...session, label: "Weekly", window_seconds: 604_800 }, now), null);
 });
 
-test("every provider logo is a bundled file", () => {
-  for (const { logo } of WIDGET_PROVIDERS.filter((provider) => provider.logo)) {
+test("the strip has a bundled logo for every provider", () => {
+  for (const { logo } of WIDGET_PROVIDERS) {
     assert.ok(fs.existsSync(new URL(`../src/${logo}`, import.meta.url)), logo);
   }
 });

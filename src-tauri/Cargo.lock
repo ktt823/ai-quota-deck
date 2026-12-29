@@ -1946,7 +1946,7 @@ dependencies = [
 
 [[package]]
 name = "ktt823-quota-deck"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",

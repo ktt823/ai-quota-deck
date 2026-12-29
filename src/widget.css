@@ -247,8 +247,9 @@ body {
   vertical-align: middle;
 }
 
-/* A single-colour logo drawn in black. */
-:root[data-theme="dark"] .provider-logo[src$="grok.svg"] {
+/* Single-colour logos drawn in black. */
+:root[data-theme="dark"] .provider-logo[src$="grok.svg"],
+:root[data-theme="dark"] .provider-logo[src$="grok_bot.svg"] {
   filter: invert(1);
 }
 

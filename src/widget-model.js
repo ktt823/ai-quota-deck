@@ -1,11 +1,11 @@
 export const WIDGET_PROVIDERS = [
-  { id: "claude", name: "Claude", stripName: "CL", logo: "logos/claude.svg" },
-  { id: "codex", name: "Codex", stripName: "CO", logo: "logos/codex.svg" },
-  { id: "antigravity", name: "Antigravity", stripName: "AG", logo: "logos/antigravity.svg" },
-  { id: "muse", name: "Muse", stripName: "MU" },
-  { id: "gemini", name: "Gemini", stripName: "GE", logo: "logos/gemini.svg" },
-  { id: "grok", name: "Grok", stripName: "GR", logo: "logos/grok.svg" },
-  { id: "grok_bot", name: "Grok Bot", stripName: "GB" },
+  { id: "claude", name: "Claude", logo: "logos/claude.svg" },
+  { id: "codex", name: "Codex", logo: "logos/codex.svg" },
+  { id: "antigravity", name: "Antigravity", logo: "logos/antigravity.svg" },
+  { id: "muse", name: "Muse", logo: "logos/muse.svg" },
+  { id: "gemini", name: "Gemini", logo: "logos/gemini.svg" },
+  { id: "grok", name: "Grok", logo: "logos/grok.svg" },
+  { id: "grok_bot", name: "Grok Bot", logo: "logos/grok_bot.svg" },
 ];
 
 // Providers read from a browser tab, and how the backend says the tab is
@@ -61,10 +61,6 @@ export function sessionResetTime(window_, nowSeconds) {
     minute: "2-digit",
     hourCycle: "h23",
   });
-}
-
-export function compactProviderName(provider, strip) {
-  return strip ? provider.stripName : provider.name;
 }
 
 // The snapshot still carries results for hidden providers (their schedule and

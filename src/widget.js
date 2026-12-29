@@ -1,7 +1,6 @@
 import { duration, translateLabel, translateMessage, translatePlan } from "./i18n.js";
 import {
   aheadOfPace,
-  compactProviderName,
   compactWindowLabel,
   displayedPercent,
   hoverWindows,
@@ -100,13 +99,13 @@ function renderProvider(provider, quota) {
   );
   const identity = el("div", "provider-identity");
   const name = el(needsTab ? "button" : "span", "provider-name");
-  if (preferences.strip && provider.logo) {
+  if (preferences.strip) {
     const logo = el("img", "provider-logo");
     logo.src = provider.logo;
     logo.alt = provider.name;
     name.append(logo);
   } else {
-    name.append(compactProviderName(provider, preferences.strip));
+    name.append(provider.name);
   }
   if (needsTab) name.append(" ↗");
   if (needsTab) {
