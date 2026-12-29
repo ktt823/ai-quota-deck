@@ -19,7 +19,7 @@ const PROVIDERS = [
     id: "claude",
     name: "Claude",
     command: "claude_quota",
-    setup: "執行 Claude Code 並登入一次。",
+    setup: "安裝 Browser Bridge 並開啟 claude.ai，或登入 Claude Code。",
     // Claude's undocumented endpoint is more sensitive than the other sources.
     // Poll conservatively while active; the 429 cooldown itself is owned by the
     // Rust side (claude-rate-limit.json) and arrives as retry_after_seconds.
@@ -356,7 +356,7 @@ function renderEmptyState(checked, allHidden) {
       "p",
       null,
       checked
-        ? "請先執行一次 Claude Code、Codex、Antigravity IDE 或 Muse Code；Gemini 與 Grok 需另外設定 Browser Bridge。"
+        ? "請先執行一次 Claude Code、Codex、Antigravity IDE 或 Muse Code；Claude 網頁版、Gemini 與 Grok 請設定 Browser Bridge。"
         : "正在尋找 Claude Code、Codex、Antigravity、Muse、Gemini 與 Grok 的登入資料。",
     ),
   );
@@ -447,7 +447,7 @@ function renderProviderControls(missingProviders) {
   }
   panel.append(list);
   panel.append(renderUsageDisplay());
-  if (bridgePath && missingProviders.some(({ optional }) => optional)) {
+  if (bridgePath && missingProviders.some(({ id, optional }) => optional || id === "claude")) {
     panel.append(renderBridgeHelp());
   }
   providerControlsEl.append(panel);

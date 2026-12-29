@@ -46,7 +46,12 @@ const MESSAGES = {
   "Claude Code credentials changed while being read — retrying on the next check":
     "讀取時 Claude Code 的登入資料剛好更新，下次檢查會重試",
   "Open Claude Code and sign in again.": "請開啟 Claude Code 重新登入。",
-  "Run Claude Code and sign in to add Claude.": "執行 Claude Code 並登入，即可加入 Claude。",
+  "Install the Browser Bridge and open claude.ai, or sign in to Claude Code, to add Claude.":
+    "安裝 Browser Bridge 並開啟 claude.ai，或登入 Claude Code，即可加入 Claude。",
+  "Open claude.ai in a browser so the Browser Bridge can update this card.":
+    "請在瀏覽器開啟 claude.ai，讓 Browser Bridge 更新這張卡片。",
+  "Claude browser extension": "Claude 瀏覽器擴充功能",
+  "No recent Claude browser push is available.": "最近沒有收到瀏覽器傳來的 Claude 資料。",
   "Claude Code's local sign-in is missing.": "找不到 Claude Code 的本機登入資料。",
   "waiting for the next scheduled Claude check": "等待下次排定的 Claude 檢查",
   "last successful Claude check": "上次成功的 Claude 檢查",

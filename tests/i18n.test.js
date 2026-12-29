@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { duration, translateLabel, translateMessage, translatePlan } from "../src/i18n.js";
 
-const PROVIDERS = ["claude", "codex", "antigravity", "muse", "gemini", "grok", "grok_bot", "quota"];
+const PROVIDERS = ["claude", "claude_web", "codex", "antigravity", "muse", "gemini", "grok", "grok_bot", "quota"];
 
 // Text the dashboard never shows: local file faults behind best-effort cache
 // writes, and wire-format details that only ever appear inside a translated

@@ -4,6 +4,7 @@ mod bridge;
 mod claude;
 mod claude_diagnostics;
 mod claude_rate_limit;
+mod claude_web;
 mod codex;
 mod gemini;
 mod grok;
@@ -501,5 +502,5 @@ pub fn run() {
 }
 #[tauri::command]
 fn claude_login_status() -> claude::LocalLoginStatus {
-    claude::local_login_status()
+    claude::login_status()
 }

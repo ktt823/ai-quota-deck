@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "AI 額度面板",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "identifier": "io.github.ktt823.aiquotadeck",
   "build": {
     "frontendDist": "../src"
@@ -48,6 +48,8 @@
     "resources": {
       "../browser-bridge/manifest.json": "browser-bridge/manifest.json",
       "../browser-bridge/src/background.js": "browser-bridge/src/background.js",
+      "../browser-bridge/src/claude-parser.js": "browser-bridge/src/claude-parser.js",
+      "../browser-bridge/src/claude.js": "browser-bridge/src/claude.js",
       "../browser-bridge/src/gemini-interceptor.js": "browser-bridge/src/gemini-interceptor.js",
       "../browser-bridge/src/gemini-parser.js": "browser-bridge/src/gemini-parser.js",
       "../browser-bridge/src/gemini.js": "browser-bridge/src/gemini.js",

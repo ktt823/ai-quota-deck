@@ -36,11 +36,11 @@ The dashboard includes reset times, pace indicators, plan badges, and cached-dat
 
 | Provider | Usage windows | Setup |
 |---|---|---|
-| **Claude** | 5-hour, weekly, and model-specific limits when available | Sign in to Claude Code |
+| **Claude** | 5-hour, weekly, and model-specific limits when available | Open claude.ai (needs the [Browser Bridge](#advanced-claude-web-gemini-and-grok)), or sign in to Claude Code |
 | **Codex** | Monthly (Free) or weekly (Plus), depending on the account | Sign in to Codex Desktop |
 | **Antigravity** | Weekly and 5-hour limits for the Gemini pool and the Claude + GPT pool | Keep Antigravity IDE open |
 | **Muse** | 5-hour and weekly (Muse Code subscription only) | Install Muse Code 1.4.13+ and sign in |
-| **Gemini** | 5-hour and weekly | [Advanced Browser Bridge setup](#advanced-gemini-and-grok) |
+| **Gemini** | 5-hour and weekly | [Advanced Browser Bridge setup](#advanced-claude-web-gemini-and-grok) |
 | **Grok** | Weekly and product breakdown; free query limits when applicable | Browser Bridge, or Grok Build fallback |
 | **Grok Bot** | Independent weekly allowance | Sign in to the Grok Bot desktop app |
 
@@ -72,7 +72,12 @@ In Strip view, click the pin-shaped taskbar button, then drag the Strip to any f
 
 **Codex:** sign in to Codex Desktop.
 
-**Claude:** if Claude Code is not detected, install it, run `claude` once in a terminal, and complete sign-in. The CLI does not need to remain open.
+**Claude:** use either source, or both:
+
+- **Without the CLI:** install the [Browser Bridge](#advanced-claude-web-gemini-and-grok) and keep one signed-in [claude.ai](https://claude.ai) tab open.
+- **With the CLI:** install Claude Code, run `claude` once in a terminal, and complete sign-in. It does not need to remain open.
+
+A claude.ai reading less than 15 minutes old is used as is, without querying Claude Code; otherwise Claude Code is asked. If the two are signed in to different accounts, the card shows whichever was used.
 
 **Antigravity:** sign in to Antigravity IDE once and keep it open while you want live numbers. The deck reads the IDE's local language server on `127.0.0.1`; while the IDE is closed the last reading stays visible as `cached` for up to 24 hours, then the card asks you to open the IDE.
 
@@ -91,12 +96,13 @@ Widget and Strip remember separate positions. Open the dashboard or hide either 
 
 ---
 
-## Advanced: Gemini and Grok
+## Advanced: Claude web, Gemini and Grok
 
-> This setup is more involved. It requires Chromium Developer mode, a manually loaded unpacked extension, and a signed-in Gemini or Grok tab.
+> This setup is more involved. It requires Chromium Developer mode, a manually loaded unpacked extension, and a signed-in Claude, Gemini or Grok tab.
 
-Gemini and Grok usage is read from a browser tab through the bundled **AI 額度面板 Browser Bridge**. Skip this section if you only use Claude Code, Codex, Antigravity, or Grok Bot.
+Claude web, Gemini and Grok usage is read from a browser tab through the bundled **AI 額度面板 Browser Bridge**. Skip this section if you only use Claude Code, Codex, Antigravity, or Grok Bot.
 
+- Claude works with either the bridge or the Claude Code CLI.
 - Gemini requires the bridge.
 - Grok prefers the bridge but can fall back to a signed-in Grok Build CLI.
 - Verified browsers: Chrome, Comet, Edge, and Brave. Vivaldi, Opera, and Chromium are registered but not yet verified.
@@ -113,7 +119,7 @@ Gemini and Grok usage is read from a browser tab through the bundled **AI 額度
 3. Open `chrome://extensions`, enable **Developer mode**, and choose **Load unpacked**.
 4. Select the bridge folder.
 5. Click the bridge toolbar icon once to grant desktop communication permission.
-6. Keep a signed-in [Gemini](https://gemini.google.com) or [Grok](https://grok.com) tab open.
+6. Keep a signed-in [Claude](https://claude.ai), [Gemini](https://gemini.google.com) or [Grok](https://grok.com) tab open.
 
 The card normally appears within about three minutes or when the deck is brought to the front.
 
@@ -121,7 +127,7 @@ The card normally appears within about three minutes or when the deck is brought
 
 The bridge and a matching signed-in tab must remain available for fresh readings. Background tabs are fine, but the bridge cannot update while the browser or tab is closed, the account is signed out, or the computer is asleep. The deck keeps the last reading as `cached` and requests a new one after wake or unlock.
 
-After updating AI 額度面板, restart the browser so it reloads the bundled bridge files.
+After updating AI 額度面板, launch it once, then press the reload button of the bridge in `chrome://extensions` and refresh the open tabs.
 
 ---
 
@@ -163,7 +169,8 @@ AI 額度面板 has no telemetry and uploads nothing.
 - Antigravity is read from the IDE's local language server on `127.0.0.1` only. The deck never reads, stores, or refreshes a Google sign-in.
 - Muse is read only by running the official `muse usage --json`; the deck never opens Muse's credentials.
 - Grok Bot's Chromium-encrypted local access token is unlocked with Windows DPAPI only for the live usage request. Its refresh token is never deserialized, decrypted, used, cached, or sent anywhere by the deck.
-- The bridge can read only `gemini.google.com` and `grok.com`.
+- The bridge can read only `claude.ai`, `gemini.google.com` and `grok.com`.
+- On `claude.ai` it requests only the account's organization list and usage, and reads which organization the page is using. It never reads conversations, and organization IDs, names and email addresses never leave the tab.
 - Only quota values, reset times, provider/account slots, and observation times reach the app. Cookies and page tokens stay in the browser.
 
 ---

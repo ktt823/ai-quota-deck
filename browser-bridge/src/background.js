@@ -7,6 +7,7 @@ const REFRESH_INTERVAL_MINUTES = 3;
 let deckPort = null;
 
 function expectedProvider(url) {
+  if (url?.startsWith('https://claude.ai/')) return 'claude';
   if (url?.startsWith('https://gemini.google.com/')) return 'gemini';
   if (url?.startsWith('https://grok.com/')) return 'grok';
   return null;
@@ -58,7 +59,7 @@ function refreshProviderTab(tab) {
   if (tab.id == null) return;
 
   // These tabs are the bridge's data source. Letting Memory Saver discard them
-  // silently stops monitoring, so opt only these two origins out. A tab that
+  // silently stops monitoring, so opt only these origins out. A tab that
   // was already discarded has lost its renderer and must be reloaded. A frozen
   // renderer still owns preserved page state (including unsent drafts), so never
   // reload it behind the user's back; visibilitychange refreshes it on return.
@@ -81,6 +82,14 @@ function refreshOpenProviderTabs() {
   }, (tabs) => {
     void chrome.runtime.lastError;
     for (const tab of tabs || []) refreshProviderTab(tab);
+  });
+  // People keep many claude.ai chats open. One tab is enough to read the quota,
+  // so the others stay free to be put to sleep and are never reloaded.
+  chrome.tabs.query({ url: ['https://claude.ai/*'] }, (tabs) => {
+    void chrome.runtime.lastError;
+    const tab = (tabs || []).find((entry) => !entry.discarded && !entry.frozen)
+      ?? (tabs || []).find((entry) => entry.discarded);
+    if (tab) refreshProviderTab(tab);
   });
 }
 

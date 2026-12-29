@@ -15,6 +15,7 @@ use crate::claude_rate_limit::{
     self, clear_rate_limit, mark_attempt, rate_limit_remaining, record_rate_limit,
     request_floor_remaining,
 };
+use crate::claude_web;
 use crate::quota::{
     atomic_write, http_failure, now, rfc3339_to_unix, ProviderQuota, QuotaWindow, Stale,
 };
@@ -148,8 +149,18 @@ pub struct LocalLoginStatus {
     issue: Option<String>,
 }
 
+/// What the scheduler should know about the CLI sign-in. A fresh claude.ai
+/// reading makes a CLI problem irrelevant, so it is not raised then.
+pub fn login_status() -> LocalLoginStatus {
+    let mut status = local_login_status();
+    if status.issue.is_some() && claude_web::latest().is_some_and(|reading| reading.is_fresh()) {
+        status.issue = None;
+    }
+    status
+}
+
 /// Local metadata only: safe to check during an HTTP cooldown.
-pub fn local_login_status() -> LocalLoginStatus {
+fn local_login_status() -> LocalLoginStatus {
     match read_credentials_snapshot() {
         Ok((credentials, generation)) => LocalLoginStatus {
             generation,
@@ -197,8 +208,8 @@ struct UsageResponse {
     limits: Vec<Limit>,
 }
 
-#[derive(Deserialize)]
-struct Limit {
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Limit {
     kind: String,
     percent: f64,
     #[serde(default)]
@@ -209,13 +220,13 @@ struct Limit {
     scope: Option<Scope>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct Scope {
     #[serde(default)]
     model: Option<ScopeModel>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct ScopeModel {
     #[serde(default)]
     display_name: Option<String>,
@@ -515,7 +526,7 @@ fn signed_out_quota(cached: Option<ProviderQuota>, cache_exists: bool) -> Provid
         if cache_exists {
             ProviderQuota::action_required(PROVIDER, "Open Claude Code and sign in again.")
         } else {
-            ProviderQuota::not_configured(PROVIDER, "Run Claude Code and sign in to add Claude.")
+            ProviderQuota::not_configured(PROVIDER, "Install the Browser Bridge and open claude.ai, or sign in to Claude Code, to add Claude.")
         }
     })
 }
@@ -539,6 +550,19 @@ fn label(limit: &Limit) -> String {
         Some(model) => format!("{base} · {model}"),
         None => base.to_string(),
     }
+}
+
+pub(crate) fn windows_from(limits: &[Limit]) -> Vec<QuotaWindow> {
+    limits
+        .iter()
+        .map(|limit| QuotaWindow {
+            label: label(limit),
+            percent: limit.percent,
+            resets_at: limit.resets_at.as_deref().and_then(rfc3339_to_unix),
+            window_seconds: window_seconds(&limit.kind),
+            severity: limit.severity.clone(),
+        })
+        .collect()
 }
 
 fn window_seconds(kind: &str) -> Option<i64> {
@@ -577,7 +601,7 @@ fn multiplier(rate_limit_tier: &str) -> Option<&str> {
 /// Both halves come from the provider: `organization_type` names the tier and
 /// `rate_limit_tier` carries the multiplier where one exists. An unfamiliar tier
 /// keeps its own words instead of being mapped onto a known one.
-fn plan_label(organization_type: &str, rate_limit_tier: Option<&str>) -> String {
+pub(crate) fn plan_label(organization_type: &str, rate_limit_tier: Option<&str>) -> String {
     let base = titlecase(
         organization_type
             .strip_prefix("claude_")
@@ -634,7 +658,56 @@ async fn plan(token: &str) -> Option<String> {
     fetched
 }
 
+/// A fresh claude.ai reading answers without touching the CLI or its endpoint.
+/// Otherwise the CLI source is asked, and whichever reading is newer is shown.
 pub async fn fetch() -> ProviderQuota {
+    let browser = claude_web::latest();
+    if browser.as_ref().is_some_and(|reading| reading.is_fresh()) {
+        if let Some(reading) = browser {
+            return reading.live();
+        }
+    }
+    prefer_newer(fetch_cli().await, browser, claude_web::configured())
+}
+
+fn prefer_newer(
+    cli: ProviderQuota,
+    browser: Option<claude_web::Reading>,
+    browser_configured: bool,
+) -> ProviderQuota {
+    let cli_observed_at = match &cli {
+        ProviderQuota::Ok { stale: None, .. } => return cli,
+        ProviderQuota::Ok {
+            stale: Some(stale), ..
+        } => stale.observed_at.unwrap_or(0),
+        _ => 0,
+    };
+    let retry_after = match &cli {
+        ProviderQuota::Ok {
+            retry_after_seconds,
+            ..
+        }
+        | ProviderQuota::Error {
+            retry_after_seconds,
+            ..
+        } => *retry_after_seconds,
+        _ => None,
+    };
+    match browser {
+        Some(reading) if reading.observed_at > cli_observed_at => {
+            reading.stale().with_retry_after(retry_after)
+        }
+        None if browser_configured && matches!(cli, ProviderQuota::NotConfigured { .. }) => {
+            ProviderQuota::action_required(
+                PROVIDER,
+                "Open claude.ai in a browser so the Browser Bridge can update this card.",
+            )
+        }
+        _ => cli,
+    }
+}
+
+async fn fetch_cli() -> ProviderQuota {
     let Some(path) = credentials_path() else {
         return ProviderQuota::error(PROVIDER, "could not locate the home directory");
     };
@@ -793,17 +866,7 @@ async fn try_fetch() -> Result<(ProviderQuota, i64), FetchError> {
         ));
     }
 
-    let windows: Vec<QuotaWindow> = body
-        .limits
-        .iter()
-        .map(|limit| QuotaWindow {
-            label: label(limit),
-            percent: limit.percent,
-            resets_at: limit.resets_at.as_deref().and_then(rfc3339_to_unix),
-            window_seconds: window_seconds(&limit.kind),
-            severity: limit.severity.clone(),
-        })
-        .collect();
+    let windows = windows_from(&body.limits);
 
     // Only after the usage call succeeded, so a rate-limited account does not
     // get a second request piled on top.
@@ -822,6 +885,62 @@ async fn try_fetch() -> Result<(ProviderQuota, i64), FetchError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn browser_reading(observed_at: i64) -> claude_web::Reading {
+        claude_web::Reading::for_test(observed_at)
+    }
+
+    #[test]
+    fn a_live_cli_reading_wins_and_otherwise_the_newer_one_is_shown() {
+        let live = ProviderQuota::ok(PROVIDER, None, Vec::new());
+        assert!(matches!(
+            prefer_newer(live, Some(browser_reading(200)), true),
+            ProviderQuota::Ok { stale: None, .. }
+        ));
+        let cached = |observed_at| {
+            ProviderQuota::ok_stale(
+                PROVIDER,
+                None,
+                Vec::new(),
+                Stale {
+                    source: "cli".to_string(),
+                    observed_at: Some(observed_at),
+                    reason: String::new(),
+                },
+            )
+            .with_retry_after(Some(90))
+        };
+        let shown = |quota| match quota {
+            ProviderQuota::Ok {
+                stale: Some(stale),
+                retry_after_seconds,
+                ..
+            } => (stale.observed_at, retry_after_seconds),
+            _ => panic!("expected a cached reading"),
+        };
+        // The CLI cooldown survives even when the browser reading is shown.
+        assert_eq!(
+            shown(prefer_newer(cached(100), Some(browser_reading(200)), true)),
+            (Some(200), Some(90))
+        );
+        assert_eq!(
+            shown(prefer_newer(cached(300), Some(browser_reading(200)), true)),
+            (Some(300), Some(90))
+        );
+    }
+
+    #[test]
+    fn without_the_cli_a_quiet_bridge_asks_for_the_tab() {
+        let missing = || ProviderQuota::not_configured(PROVIDER, "none");
+        assert!(matches!(
+            prefer_newer(missing(), None, true),
+            ProviderQuota::ActionRequired { .. }
+        ));
+        assert!(matches!(
+            prefer_newer(missing(), None, false),
+            ProviderQuota::NotConfigured { .. }
+        ));
+    }
 
     #[test]
     fn cli_expiry_metadata_cannot_block_a_usage_check() {

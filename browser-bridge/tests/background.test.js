@@ -52,6 +52,10 @@ global.chrome = {
   },
   tabs: {
     query(query, callback) {
+      if (query.url[0] === 'https://claude.ai/*') {
+        callback([{ id: 21, frozen: true }, { id: 22 }, { id: 23 }, { id: 24, discarded: true }]);
+        return;
+      }
       assert.deepEqual(query.url, ['https://gemini.google.com/*', 'https://grok.com/*']);
       callback([{ id: 7 }, { id: 9, discarded: true }, { id: 11, frozen: true }]);
     },
@@ -75,8 +79,9 @@ require('../src/background.js');
 actionListener();
 assert.equal(nativeConnections, 1);
 assert.deepEqual(refreshedTabs, [
-  [7, { type: 'ai-quota-deck:refresh' }]
-]);
+  [7, { type: 'ai-quota-deck:refresh' }],
+  [22, { type: 'ai-quota-deck:refresh' }]
+], 'only one of several claude.ai tabs is asked');
 alarmListener({ name: 'unrelated' });
 alarmListener({ name: 'refresh-open-provider-tabs' });
 idleListener('locked');
@@ -108,14 +113,15 @@ setImmediate(() => {
     'refresh-open-provider-tabs',
     { periodInMinutes: 3 }
   ]);
-  assert.equal(refreshedTabs.length, 5,
+  assert.equal(refreshedTabs.length, 10,
     'worker start, browser startup, toolbar click, alarm, and active should refresh loaded tabs');
   assert.deepEqual(reloadedTabs, [9, 9, 9, 9, 9],
     'discarded tabs should be revived but frozen tabs must retain page state');
-  assert.deepEqual(updatedTabs.slice(0, 3), [
+  assert.deepEqual(updatedTabs.slice(0, 4), [
     [7, { autoDiscardable: false }],
     [9, { autoDiscardable: false }],
-    [11, { autoDiscardable: false }]
+    [11, { autoDiscardable: false }],
+    [22, { autoDiscardable: false }]
   ]);
   assert.deepEqual(nativeMessages, [{
     version: 1,

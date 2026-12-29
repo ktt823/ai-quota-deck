@@ -36,11 +36,11 @@ Dashboard 會顯示重置時間、使用速度、方案與快取狀態；Widget 
 
 | 服務 | 額度週期 | 設定方式 |
 |---|---|---|
-| **Claude** | 5 小時、每週，以及可用的模型專屬額度 | 登入 Claude Code |
+| **Claude** | 5 小時、每週，以及可用的模型專屬額度 | 開啟 claude.ai（需 [Browser Bridge](#進階claude-網頁版gemini-與-grok)），或登入 Claude Code |
 | **Codex** | Free 顯示每月；Plus 顯示每週 | 登入 Codex Desktop |
 | **Antigravity** | Gemini 池與 Claude + GPT 池各自的每週與 5 小時額度 | 保持 Antigravity IDE 開啟 |
 | **Muse** | 5 小時、每週 | 安裝 Muse Code 1.4.13 以上並登入 |
-| **Gemini** | 5 小時、每週 | [進階 Browser Bridge 設定](#進階gemini-與-grok) |
+| **Gemini** | 5 小時、每週 | [進階 Browser Bridge 設定](#進階claude-網頁版gemini-與-grok) |
 | **Grok** | 每週與各產品細目；免費帳號則顯示查詢額度 | Browser Bridge，或 Grok Build 備援 |
 | **Grok Bot** | 獨立計算的每週額度 | 登入 Grok Bot 桌面 App |
 
@@ -72,7 +72,12 @@ Dashboard 會顯示重置時間、使用速度、方案與快取狀態；Widget 
 
 **Codex：** 只需在 Codex Desktop 登入即可。
 
-**Claude：** 若沒有偵測到 Claude Code，請先安裝它，在終端機執行一次 `claude` 並完成登入；之後不必讓 CLI 持續執行。
+**Claude：** 兩種方式擇一，也可以同時使用：
+
+- **不用 CLI：** 安裝 [Browser Bridge](#進階claude-網頁版gemini-與-grok)，並在瀏覽器保留一個已登入的 [claude.ai](https://claude.ai) 分頁。
+- **用 CLI：** 安裝 Claude Code，在終端機執行一次 `claude` 並完成登入；之後不必讓 CLI 持續執行。
+
+有 15 分鐘內的 claude.ai 資料時，App 直接使用它，不會查詢 Claude Code；否則才改用 Claude Code。兩邊若登入不同帳號，卡片會顯示當時採用的那一個。
 
 **Antigravity：** 在 Antigravity IDE 登入一次，想看即時數字時保持 IDE 開啟。App 只讀取 IDE 在 `127.0.0.1` 的本機 language server；IDE 關閉時會保留最後一次結果並標示「快取」，最多 24 小時，之後卡片會提示開啟 IDE。
 
@@ -93,12 +98,13 @@ Widget 與 Strip 會各自記住位置。兩種畫面都可從自身按鈕或系
 
 ---
 
-## 進階：Gemini 與 Grok
+## 進階：Claude 網頁版、Gemini 與 Grok
 
-> 這段設定比較麻煩，需要開啟 Chromium 開發人員模式、手動載入未封裝擴充功能，並保留已登入的 Gemini 或 Grok 分頁。
+> 這段設定比較麻煩，需要開啟 Chromium 開發人員模式、手動載入未封裝擴充功能，並保留已登入的 Claude、Gemini 或 Grok 分頁。
 
-Gemini 與 Grok 必須透過隨附的 **AI 額度面板 Browser Bridge** 從瀏覽器讀取用量。若只使用 Claude Code、Codex、Antigravity、Muse 或 Grok Bot，可以跳過本節。
+Claude 網頁版、Gemini 與 Grok 透過隨附的 **AI 額度面板 Browser Bridge** 從瀏覽器讀取用量。若只使用 Claude Code、Codex、Antigravity、Muse 或 Grok Bot，可以跳過本節。
 
+- Claude 可用 Bridge 或 Claude Code CLI，只需其中一種。
 - Gemini 必須安裝 Bridge。
 - Grok 優先使用 Bridge，也可退回讀取已登入的 Grok Build CLI。
 - 已驗證 Chrome、Comet、Edge 與 Brave；Vivaldi、Opera、Chromium 已支援註冊，但尚未實測。
@@ -115,7 +121,7 @@ Gemini 與 Grok 必須透過隨附的 **AI 額度面板 Browser Bridge** 從瀏�
 3. 開啟 `chrome://extensions`，啟用**開發人員模式**，再按**載入未封裝項目**。
 4. 選擇 Bridge 資料夾。
 5. 點擊一次 Bridge 工具列圖示，授權它與桌面 App 通訊。
-6. 保留已登入的 [Gemini](https://gemini.google.com) 或 [Grok](https://grok.com) 分頁。
+6. 保留已登入的 [Claude](https://claude.ai)、[Gemini](https://gemini.google.com) 或 [Grok](https://grok.com) 分頁。
 
 卡片通常會在約三分鐘內出現；重新打開面板時也會主動檢查。
 
@@ -123,7 +129,7 @@ Gemini 與 Grok 必須透過隨附的 **AI 額度面板 Browser Bridge** 從瀏�
 
 要持續更新，Bridge 與對應的登入分頁都必須保留；背景分頁即可。瀏覽器／分頁關閉、帳號登出或電腦睡眠期間無法產生新資料，面板會保留最後一次結果並標示「快取」，喚醒或解鎖後再補抓。
 
-更新 AI 額度面板後，請重開瀏覽器，讓它載入新版 Bridge。
+更新 AI 額度面板後，請先啟動一次 App，再到 `chrome://extensions` 按 Bridge 的重新載入按鈕，並重新整理已開啟的分頁。
 
 ---
 
@@ -138,7 +144,7 @@ Gemini 與 Grok 必須透過隨附的 **AI 額度面板 Browser Bridge** 從瀏�
 
 ## 疑難排解
 
-**看不到 Gemini 或 Grok：** 確認 Bridge 已啟用、曾點擊一次工具列圖示，且已開啟登入中的服務分頁。
+**看不到 Claude 網頁版、Gemini 或 Grok：** 確認 Bridge 已啟用、曾點擊一次工具列圖示，且已開啟登入中的服務分頁。
 
 **瀏覽器資料過期：** 打開對應分頁並等待最多約三分鐘；瀏覽器、Bridge、分頁與系統匣 App 都必須正在執行。
 
@@ -196,7 +202,8 @@ AI 額度面板沒有遙測，也不會上傳資料。
 - Antigravity 只從 IDE 在 `127.0.0.1` 的本機 language server 讀取；不會讀取、儲存或更新任何 Google 登入。
 - Muse 只透過官方 CLI 的 `muse usage --json` 取得；不會開啟或讀取 Muse 的登入憑證。
 - Grok Bot 的短效 access token 只會在本機透過 Windows DPAPI 解開並用於即時額度請求；AI 額度面板不會解析、解密、使用、快取或傳送它的 refresh token。
-- Bridge 只能讀取 `gemini.google.com` 與 `grok.com`。
+- Bridge 只能讀取 `claude.ai`、`gemini.google.com` 與 `grok.com`。
+- 在 `claude.ai` 只會查詢帳號的組織清單與用量，並讀取頁面目前使用哪個組織；不會讀取對話內容，組織代號、名稱與 Email 也不會傳出分頁。
 - 只有額度、重置時間、服務／帳號代號與觀測時間會傳到 App；Cookie 與頁面 token 留在瀏覽器中。
 
 ---

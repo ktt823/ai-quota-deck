@@ -21,7 +21,7 @@ This is the single fact that determines the app's shape.
 
 | Provider | Credential location | Reachable from a desktop process? |
 |----------|--------------------|-----------------------------------|
-| Claude | `~/.claude/.credentials.json` (plaintext JSON on Windows) | **Yes** |
+| Claude | `~/.claude/.credentials.json` (plaintext JSON on Windows), or a claude.ai browser session | **Both** |
 | Codex | `~/.codex/auth.json` (plaintext JSON) | **Yes** |
 | Grok | Browser session (primary); `~/.grok/auth.json` (fallback) | **Both** |
 | Gemini | `gemini.google.com` cookie **+ a token that only exists in a rendered page** | No |
@@ -358,6 +358,40 @@ array is self-describing: `kind`, `group`, `percent`, `severity`, and an optiona
 
 `severity` can drive the colour scale directly instead of the app inventing its
 own thresholds.
+
+---
+
+### Without the CLI: claude.ai through the Browser Bridge
+
+People who never sign in to Claude Code can use a claude.ai tab instead. The
+bridge's isolated content script (`browser-bridge/src/claude.js`) makes two
+same-origin reads, and no page token or MAIN-world script is involved:
+
+```
+GET /api/organizations
+GET /api/organizations/{uuid}/usage
+```
+
+- **Which organization**: the one in the page's `lastActiveOrg` cookie. Without
+  it, only an unambiguous single chat organization is used. Nothing is sent
+  rather than guessing. The id stays in the tab.
+- **What leaves the tab**: an object built field by field: limit kind, percent,
+  reset time, severity, model name, plan and tier. Never the response itself.
+  The native host parses it again and stores only those fields.
+- **Request rate**: at most one check per 5.5 minutes across all claude.ai tabs,
+  and none for 30 minutes after a `429`. The next allowed time is stored before
+  the request; if storage fails, no request is made.
+- **Tabs**: only one claude.ai tab is asked and kept from being discarded. A
+  frozen tab is never reloaded.
+- **Precedence**: a reading under 15 minutes old answers without touching the
+  CLI or its endpoint. Otherwise the CLI is asked; a live CLI answer wins, and
+  between two old readings the newer one is shown. A browser failure never
+  triggers a CLI action.
+
+Like the CLI's endpoint, this one is undocumented. The response shape follows
+the CLI's `limits` list, with the older flat fields as a fallback. It was built
+from other open-source readers and mocked responses, **not yet checked against
+a real account**.
 
 ---
 

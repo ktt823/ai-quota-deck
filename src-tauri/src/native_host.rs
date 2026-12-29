@@ -38,7 +38,7 @@ fn provider_for_origin(origin: &str) -> Option<&'static str> {
 
 fn origin_allows_provider(origin: &str, provider: &str) -> bool {
     if origin == BRIDGE_ORIGIN {
-        return matches!(provider, "grok" | "gemini");
+        return matches!(provider, "grok" | "gemini" | "claude");
     }
     provider_for_origin(origin) == Some(provider)
 }
@@ -67,7 +67,7 @@ fn cache_dir() -> Result<PathBuf, String> {
 
 fn cache_path(provider: &str) -> Result<PathBuf, String> {
     match provider {
-        "grok" | "gemini" => Ok(cache_dir()?.join(format!("{provider}.json"))),
+        "grok" | "gemini" | "claude" => Ok(cache_dir()?.join(format!("{provider}.json"))),
         _ => Err(format!("unsupported browser provider: {provider}")),
     }
 }
@@ -181,7 +181,7 @@ fn accept_message(origin: &str, body: &[u8]) -> Result<BrowserPush, String> {
     if !origin_is_allowed(origin) {
         return Err(format!("origin is not allowed: {origin}"));
     }
-    let push: BrowserPush = serde_json::from_slice(body)
+    let mut push: BrowserPush = serde_json::from_slice(body)
         .map_err(|error| format!("invalid native message JSON: {error}"))?;
     if push.version != 1 {
         return Err(format!(
@@ -194,6 +194,10 @@ fn accept_message(origin: &str, body: &[u8]) -> Result<BrowserPush, String> {
             "origin {origin} cannot write provider {}",
             push.provider
         ));
+    }
+    if push.provider == "claude" {
+        push.payload = crate::claude_web::checked_payload(body)
+            .ok_or_else(|| "the Claude push is not a plausible quota reading".to_string())?;
     }
     Ok(push)
 }
@@ -356,6 +360,25 @@ mod tests {
         assert!(accept_message(BRIDGE_ORIGIN, &grok_message()).is_ok());
         assert!(accept_message(BRIDGE_ORIGIN, &wrong_provider).is_ok());
         assert!(accept_message("chrome-extension://not-allowed/", &grok_message()).is_err());
+    }
+
+    #[test]
+    fn only_the_bundled_bridge_can_write_claude_and_only_quota() {
+        let message = |payload: Value| {
+            serde_json::to_vec(&serde_json::json!({
+                "version": 1,
+                "provider": "claude",
+                "observed_at": crate::quota::now(),
+                "payload": payload,
+            }))
+            .unwrap()
+        };
+        let quota =
+            message(serde_json::json!({ "limits": [{ "kind": "session", "percent": 10 }] }));
+        assert!(accept_message(BRIDGE_ORIGIN, &quota).is_ok());
+        assert!(accept_message(GROK_ORIGIN, &quota).is_err());
+        assert!(accept_message(GEMINI_ORIGIN, &quota).is_err());
+        assert!(accept_message(BRIDGE_ORIGIN, &message(serde_json::json!({}))).is_err());
     }
 
     fn grok_push(observed_at: i64, paid: Value) -> BrowserPush {

@@ -6,9 +6,11 @@ use tauri::{AppHandle, Manager};
 /// The bundled companion extension files, relative to the `browser-bridge`
 /// directory. Listed explicitly rather than walked, so the dev-only
 /// `package.json` and `tests/` stay out of what the user loads into Chrome.
-const FILES: [&str; 7] = [
+const FILES: [&str; 9] = [
     "manifest.json",
     "src/background.js",
+    "src/claude-parser.js",
+    "src/claude.js",
     "src/gemini-interceptor.js",
     "src/gemini-parser.js",
     "src/gemini.js",

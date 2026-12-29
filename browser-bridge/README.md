@@ -1,7 +1,8 @@
 # AI 額度面板 Browser Bridge
 
-Advanced companion Chromium extension for the browser-only Gemini and Grok quota
-sources. Claude and Codex work without it. Gemini requires the bridge; Grok uses
+Advanced companion Chromium extension for the browser-based Claude, Gemini and Grok
+quota sources. Codex works without it, and so does Claude when the Claude Code
+CLI is signed in. Gemini requires the bridge; Grok uses
 it as the preferred source but can fall back to a signed-in Grok Build.
 It has no page UI and does not depend on or modify the existing
 `gemini-usage-monitor` and `grok-usage-watch` extensions.

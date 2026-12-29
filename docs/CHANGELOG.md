@@ -4,6 +4,13 @@ Entries up to v0.3.6 are upstream AI Quota Deck by Joshua Wang; later ones belon
 
 ---
 
+## v0.5.0 - 2026-12-29
+
+- Claude 可以不登入 Claude Code CLI：Browser Bridge 會從已登入的 claude.ai 分頁讀取額度。有近期的網頁資料時不會查詢 Claude Code。
+- 更新後需要到 `chrome://extensions` 重新載入一次 Browser Bridge，它會多出讀取 `claude.ai` 的權限。
+
+---
+
 ## v0.4.0 - 2026-12-29
 
 - 介面、系統匣選單、錯誤訊息與安裝程式改為繁體中文。
