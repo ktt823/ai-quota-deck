@@ -482,7 +482,7 @@ function renderUsageDisplay() {
   return row;
 }
 
-// An always-on Mac can keep claude.ai and Gemini open instead of this PC.
+// An always-on Mac can read every quota once for all of the user's computers.
 function renderHubSetting() {
   const form = el("form", "hub-setting");
   const input = el("input", "hub-address");
@@ -495,7 +495,7 @@ function renderHubSetting() {
   label.htmlFor = input.id;
   label.append(
     el("strong", null, "Mac 額度中心"),
-    el("span", null, "讓常開的 Mac 代替這台開網頁。不用就留空。"),
+    el("span", null, "由常開的 Mac 統一讀取額度。不用就留空。"),
   );
   const save = el("button", "bridge-action", "儲存");
   save.type = "submit";
@@ -512,8 +512,8 @@ function renderHubSetting() {
       applyWidgetPreferences(await invoke("set_hub", { address: input.value }));
       input.value = widgetPreferences.hub ?? "";
       note.textContent = widgetPreferences.hub ? "已連線，額度會從 Mac 讀取。" : "已停用。";
-      for (const id of ["claude", "gemini"]) Object.assign(slot(id), { lastAttempt: 0, backoffUntil: 0, recheckAfter: 0 });
-      void refresh(resumeProviders(), { markUpdated: true });
+      for (const id of ["claude", "codex", "antigravity", "gemini"]) Object.assign(slot(id), { lastAttempt: 0, backoffUntil: 0, recheckAfter: 0 });
+      void refresh();
     } catch (error) {
       note.textContent = String(error);
     } finally {

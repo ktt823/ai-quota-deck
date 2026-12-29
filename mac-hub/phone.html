@@ -30,7 +30,7 @@ h2 { margin:0; font-size:17px; }
 <header><h1>AI 剩餘額度</h1><span id="state" role="status">讀取中…</span></header>
 <main id="cards"></main>
 <script>
-const NAMES = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", gemini: "Gemini", grok: "Grok", grok_bot: "Grok Bot", muse: "Muse" };
+const NAMES = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", gemini: "Gemini" };
 const HOURS5 = 18000, WEEK = 604800;
 const cards = document.getElementById("cards"), state = document.getElementById("state");
 const now = () => Date.now() / 1000;
@@ -101,11 +101,18 @@ function renderWindow(item) {
   return box;
 }
 
-function render(providers) {
+function render(providers, problems) {
   const nodes = [];
   for (const id of Object.keys(NAMES)) {
     const entry = providers[id];
-    if (!entry) continue;
+    const problem = problems[id];
+    if (!entry) {
+      if (!problem) continue;
+      const card = el("section");
+      card.append(el("h2", "", NAMES[id]), el("div", "reset", problem));
+      nodes.push(card);
+      continue;
+    }
     const items = windowsOf(id, entry.payload)
       .filter((item) => Number.isFinite(item.percent) && !(item.resets_at && item.resets_at <= now()))
       .sort((a, b) => (a.window_seconds ?? 0) - (b.window_seconds ?? 0));
@@ -114,6 +121,7 @@ function render(providers) {
     const head = el("div", "head");
     head.append(el("h2", "", NAMES[id]), el("span", "age", age < 60 ? "剛剛更新" : `${duration(age)}前更新`));
     card.append(head, ...(items.length ? items.map(renderWindow) : [el("div", "reset", "額度已重置，等待新資料")]));
+    if (problem) card.append(el("div", "reset", problem));
     nodes.push(card);
   }
   cards.replaceChildren(...(nodes.length ? nodes : [el("div", "empty", "Mac 還沒有收到額度資料。請確認 Mac 的 Chrome 開著 claude.ai 與 Gemini。")]));
@@ -123,7 +131,8 @@ async function refresh() {
   try {
     const reply = await fetch("quota.json", { cache: "no-store" });
     if (!reply.ok) throw new Error(reply.status);
-    render((await reply.json()).providers);
+    const data = await reply.json();
+    render(data.providers, data.problems ?? {});
     state.textContent = "";
   } catch {
     state.textContent = "連不到 Mac";

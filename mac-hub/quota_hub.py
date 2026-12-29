@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI 額度中心：讓一台常開的 Mac 代替其他電腦開 claude.ai 與 Gemini。
+"""AI 額度中心：由一台常開的 Mac 統一讀取額度，其他電腦與手機都向它拿。
 
   python3 quota_hub.py install     安裝（或更新）並啟動
   python3 quota_hub.py status      查看目前收到的資料
@@ -8,6 +8,7 @@
 只存放額度百分比與重置時間。只回應這台 Mac 與同一個 Tailscale 網路裡的裝置。
 相容 macOS 內建的 Python 3.9，不需要安裝任何套件。
 """
+import calendar
 import ipaddress
 import json
 import os
@@ -17,6 +18,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -33,9 +35,14 @@ CHROME_HOST = (
     Path.home() / "Library/Application Support/Google/Chrome/NativeMessagingHosts" / (HOST_NAME + ".json")
 )
 TAILSCALE = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
-# 瀏覽器分頁讀到的，與 Windows 面板分享過來給手機看的。
+# 前兩個由 Chrome 分頁讀取，後兩個由官方指令讀取。
 BROWSER = ("claude", "gemini")
-SHARED = ("codex", "antigravity", "muse", "grok", "grok_bot")
+COMMANDS = ("codex", "antigravity")
+READ_EVERY = 5 * 60
+SEARCH = [Path.home() / ".local/bin", Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
+CODEX_APPS = [
+    Path("/Applications/%s.app/Contents/Resources/codex" % name) for name in ("Codex", "ChatGPT")
+]
 MAX_BYTES = 64 * 1024
 TAILNET = [ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48")]
 
@@ -71,8 +78,163 @@ def store(message, allowed):
 
 
 def snapshot():
-    found = {provider: read(provider) for provider in BROWSER + SHARED}
-    return {"version": 1, "providers": {key: value for key, value in found.items() if value}}
+    found = {provider: read(provider) for provider in BROWSER + COMMANDS}
+    return {
+        "version": 1,
+        "providers": {key: value for key, value in found.items() if value},
+        "problems": dict(PROBLEMS),
+    }
+
+
+# ── Codex 與 Antigravity（官方指令，自己管理登入） ──────────────────────────
+
+PROBLEMS = {}
+
+
+class Problem(Exception):
+    """使用者看得懂、而且能自己處理的狀況。"""
+
+
+def find_tool(name, extra=()):
+    found = shutil.which(name)
+    candidates = [Path(found)] if found else []
+    for path in candidates + [folder / name for folder in SEARCH] + list(extra):
+        if os.access(str(path), os.X_OK):
+            return str(path)
+    return None
+
+
+def window(minutes, scope, percent, resets_at):
+    names = {300: "Session (5h)", 1440: "Daily", 10080: "Weekly", 43200: "Monthly"}
+    label = names.get(minutes, "%d-minute" % minutes)
+    return {
+        "label": label + (" · " + scope if scope else ""),
+        "percent": min(100.0, max(0.0, float(percent))),
+        "resets_at": resets_at,
+        "window_seconds": minutes * 60,
+        "severity": None,
+    }
+
+
+def parse_codex(result):
+    limits = result.get("rateLimits") or {}
+    windows = [
+        window(item["windowDurationMins"], "", item["usedPercent"], item.get("resetsAt"))
+        for item in (limits.get("primary"), limits.get("secondary"))
+        if item and item.get("windowDurationMins")
+    ]
+    plan = limits.get("planType")
+    return {"plan": "Plus" if plan == "plus" else plan, "windows": windows}
+
+
+def read_codex():
+    tool = find_tool("codex", CODEX_APPS)
+    if not tool:
+        raise Problem("Mac 上沒有安裝 Codex")
+    server = subprocess.Popen(
+        [tool, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+    )
+    timer = threading.Timer(40, server.kill)
+    timer.start()
+    try:
+        client = {"name": "ai-quota-hub", "title": "AI quota hub", "version": "1"}
+        for message in (
+            {"id": 1, "method": "initialize", "params": {"clientInfo": client}},
+            {"method": "initialized"},
+            {"id": 2, "method": "account/rateLimits/read"},
+        ):
+            server.stdin.write(json.dumps(message).encode() + b"\n")
+            server.stdin.flush()
+        for line in server.stdout:
+            answer = json.loads(line)
+            if answer.get("id") != 2:
+                continue
+            if "result" in answer:
+                return parse_codex(answer["result"])
+            if "authentication" in str(answer.get("error")):
+                raise Problem("Mac 上的 Codex 還沒登入")
+            break
+    finally:
+        # 關掉輸入就會自己結束；npm 版外面多包一層，直接砍會留下裡面那個。
+        server.stdin.close()
+        try:
+            server.wait(5)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
+        timer.cancel()
+        server.stdout.close()
+    raise Problem("Mac 上的 Codex 沒有回傳額度")
+
+
+def parse_antigravity(answer):
+    windows = []
+    for group in answer["command"]["data"]["groups"]:
+        name = group["name"]
+        scope = name[: -len("models")].strip() if name.lower().endswith("models") else name
+        for bucket in group["buckets"]:
+            minutes = {"5h": 300, "weekly": 10080}.get(bucket.get("window"))
+            left = bucket.get("remaining_fraction")
+            if not minutes or bucket.get("disabled") or not isinstance(left, (int, float)):
+                continue
+            # 1970 年代表這個週期還沒開始；還沒用過的重置時間也沒有意義。
+            moment = bucket.get("reset_time") or "1970-01-01T00:00:00Z"
+            resets_at = int(calendar.timegm(time.strptime(moment[:19], "%Y-%m-%dT%H:%M:%S")))
+            windows.append(
+                window(
+                    minutes,
+                    scope.replace(" and ", "+"),
+                    (1 - left) * 100,
+                    resets_at if resets_at > 0 and left < 1 else None,
+                )
+            )
+    return {"plan": None, "windows": windows}
+
+
+def read_antigravity():
+    tool = find_tool("agy")
+    if not tool:
+        raise Problem("Mac 上沒有安裝 Antigravity CLI（agy）")
+    env = dict(os.environ, AGY_CLI_DISABLE_AUTO_UPDATE="true")
+
+    def run(*arguments):
+        return subprocess.run(
+            [tool, *arguments],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=40,
+            env=env,
+        )
+
+    # 沒登入時直接查額度會跳出登入網頁，所以先問登入狀態。
+    if run("login", "--status").returncode != 0:
+        raise Problem("Mac 上的 Antigravity 還沒登入")
+    result = run("usage", "--json")
+    if result.returncode != 0:
+        raise Problem("Mac 上的 Antigravity 沒有回傳額度")
+    return parse_antigravity(json.loads(result.stdout))
+
+
+def read_commands():
+    for provider, reader in (("codex", read_codex), ("antigravity", read_antigravity)):
+        try:
+            payload = reader()
+            if not payload["windows"]:
+                raise Problem("這個帳號沒有回報額度")
+            message = {"version": 1, "provider": provider, "observed_at": int(time.time()), "payload": payload}
+            store(message, COMMANDS)
+            PROBLEMS.pop(provider, None)
+        except Problem as problem:
+            PROBLEMS[provider] = str(problem)
+        except Exception as error:  # 任何一個壞掉都不能讓服務停下來。
+            PROBLEMS[provider] = "讀取失敗（%s）" % type(error).__name__
+
+
+def keep_reading():
+    while True:
+        read_commands()
+        time.sleep(READ_EVERY)
 
 
 # ── Chrome 連線（由擴充功能啟動） ───────────────────────────────────────────
@@ -136,23 +298,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(200, page, "text/html; charset=utf-8")
         return self.answer(404)
 
-    def do_POST(self):
-        # 限定 JSON：其他網站的網頁無法不經同意就送出這種請求。
-        if not is_allowed(self.client_address[0]):
-            return self.answer(403)
-        if self.path != "/share" or self.headers.get_content_type() != "application/json":
-            return self.answer(404)
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-            if not 0 < length <= MAX_BYTES:
-                raise ValueError("bad length")
-            store(json.loads(self.rfile.read(length)), SHARED)
-        except ValueError:
-            return self.answer(400)
-        return self.answer(204)
-
 
 def serve(port=PORT):
+    threading.Thread(target=keep_reading, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
 
 
@@ -232,6 +380,8 @@ def install():
                 "RunAtLoad": True,
                 "KeepAlive": True,
                 "ThrottleInterval": 10,
+                # 背景服務沒有終端機的 PATH，codex 可能需要它才找得到 node。
+                "EnvironmentVariables": {"PATH": os.environ.get("PATH", "/usr/bin:/bin")},
                 "StandardErrorPath": str(HOME / "error.log"),
             },
             file,
@@ -249,6 +399,8 @@ def install():
     else:
         sys.exit("安裝了，但服務沒有啟動。錯誤紀錄在 %s" % (HOME / "error.log"))
 
+    print("正在檢查 Codex 與 Antigravity…")
+    read_commands()
     address = tailscale_address()
     print("\n服務已啟動，開機登入後會自動執行。\n")
     print("接下來在這台 Mac 的 Chrome：")
@@ -256,6 +408,11 @@ def install():
     print("  2. 按「載入未封裝項目」，選擇 %s" % (HOME / "browser-bridge"))
     print("  3. 點一下擴充功能圖示，按「允許」")
     print("  4. 登入 claude.ai 與 gemini.google.com，兩個分頁都留著\n")
+    print("Codex：%s" % (PROBLEMS.get("codex") or "讀得到額度"))
+    print("Antigravity：%s" % (PROBLEMS.get("antigravity") or "讀得到額度"))
+    if PROBLEMS:
+        print("  處理方式請看 mac-hub/README.md，登入後最多 5 分鐘會自動出現。")
+    print()
     if address:
         print("Windows 面板填入的位址：%s" % address)
         print("手機開啟的網址：http://%s:%d" % (address, PORT))
@@ -266,6 +423,9 @@ def install():
 def status():
     print("服務：%s" % ("執行中" if answers() else "沒有回應"))
     print("Tailscale 位址：%s" % (tailscale_address() or "找不到"))
+    read_commands()
+    for name, problem in PROBLEMS.items():
+        print("%s：%s" % (name, problem))
     providers = snapshot()["providers"]
     if not providers:
         print("還沒有收到任何額度資料。")

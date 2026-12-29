@@ -4,6 +4,7 @@ import io
 import json
 import os
 import struct
+import sys
 import tempfile
 import threading
 import time
@@ -51,21 +52,61 @@ class QuotaHub(unittest.TestCase):
     def test_web_service(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), hub.Handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        hub.PROBLEMS["codex"] = "x"
+        hub.store(push("gemini"), hub.BROWSER)
 
-        def ask(method, path, body=None, kind="application/json"):
+        def ask(method, path):
             connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
-            connection.request(method, path, body, {"Content-Type": kind} if body else {})
+            connection.request(method, path)
             reply = connection.getresponse()
-            return reply.status, reply.read()
+            body = reply.read()
+            connection.close()
+            return reply.status, body
 
-        self.assertEqual(ask("POST", "/share", json.dumps(push("muse", windows=[])))[0], 204)
-        self.assertEqual(ask("POST", "/share", json.dumps(push("claude")))[0], 400)
-        self.assertEqual(ask("POST", "/share", json.dumps(push("grok")), "text/plain")[0], 404)
-        self.assertEqual(ask("POST", "/share", "nonsense")[0], 400)
+        self.assertEqual(ask("POST", "/quota.json")[0], 501)
         self.assertEqual(ask("GET", "/../quota_hub.py")[0], 404)
         self.assertIn("AI 剩餘額度".encode(), ask("GET", "/")[1])
-        self.assertIn("muse", json.loads(ask("GET", "/quota.json")[1])["providers"])
+        answer = json.loads(ask("GET", "/quota.json")[1])
+        self.assertIn("gemini", answer["providers"])
+        self.assertEqual(answer["problems"], {"codex": "x"})
         server.shutdown()
+        server.server_close()
+        hub.PROBLEMS.clear()
+
+    def test_official_commands(self):
+        folder = Path(tempfile.mkdtemp())
+
+        def tool(name, script):
+            (folder / name).write_text("#!%s\n%s" % (sys.executable, script), "utf-8")
+            (folder / name).chmod(0o755)
+
+        codex = {"rateLimits": {"planType": "plus",
+                 "primary": {"usedPercent": 12, "windowDurationMins": 300, "resetsAt": 1798560000},
+                 "secondary": {"usedPercent": 18, "windowDurationMins": 10080, "resetsAt": None}}}
+        tool("codex", "import sys,json\nfor line in sys.stdin:\n m=json.loads(line)\n"
+             " if m.get('id')==2: print(json.dumps({'id':2,'result':%r}),flush=True)\n" % codex)
+        agy = {"command": {"name": "usage", "data": {"groups": [{"name": "Claude and GPT models", "buckets": [
+            {"window": "weekly", "remaining_fraction": 0.75, "reset_time": "2027-01-05T06:19:00Z"},
+            {"window": "5h", "remaining_fraction": 1, "reset_time": "1970-01-01T00:00:00Z"}]}]}}}
+        tool("agy", "import sys,json\nif sys.argv[1]=='usage': print(json.dumps(%r))\n" % agy)
+        path = os.environ["PATH"]
+        os.environ["PATH"] = str(folder)
+        try:
+            hub.read_commands()
+            self.assertEqual(hub.PROBLEMS, {})
+            payload = hub.read("codex")["payload"]
+            self.assertEqual(payload["plan"], "Plus")
+            self.assertEqual([w["label"] for w in payload["windows"]], ["Session (5h)", "Weekly"])
+            weekly, session = hub.read("antigravity")["payload"]["windows"]
+            self.assertEqual((weekly["label"], weekly["percent"]), ("Weekly · Claude+GPT", 25.0))
+            self.assertEqual(weekly["resets_at"], 1799129940)
+            self.assertIsNone(session["resets_at"])
+            tool("agy", "import sys\nsys.exit(1)\n")
+            hub.read_commands()
+            self.assertIn("還沒登入", hub.PROBLEMS["antigravity"])
+        finally:
+            os.environ["PATH"] = path
+            hub.PROBLEMS.clear()
 
 
 if __name__ == "__main__":

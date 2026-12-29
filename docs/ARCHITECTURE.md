@@ -716,10 +716,12 @@ account wins.
 `mac-hub/quota_hub.py` runs on an always-on Mac. It is the native messaging host
 for the same Browser Bridge there, and a small HTTP service on port 8787 that
 answers only loopback and Tailscale addresses. `hub.rs` reads its
-`/quota.json` before each Claude or Gemini check and stores newer pushes in this
+`/quota.json` before each check and stores newer Claude and Gemini pushes in this
 PC's browser cache after the checks a local push gets, so the providers do not
-know the difference. Live readings of the other providers are posted to `/share`
-for the phone page only; the deck never reads them back. Traffic is plain HTTP
+know the difference. Codex and Antigravity are read on the Mac through
+`codex app-server` (`account/rateLimits/read`) and `agy usage --json`; a hub
+reading under 15 minutes old is used as is, otherwise this PC asks for itself.
+Traffic is plain HTTP
 because the tailnet already encrypts it.
 
 ## 7. Antigravity

@@ -1,28 +1,48 @@
-//! Optional quota hub: an always-on Mac that keeps claude.ai and Gemini open so
-//! this PC does not have to. See mac-hub/ and ARCHITECTURE.md §6.
+//! Optional quota hub: an always-on Mac that reads every quota once, for all of
+//! the user's computers. See mac-hub/ and ARCHITECTURE.md §6.
 //!
-//! What the hub returns is exactly what the Browser Bridge pushes, so it goes
-//! through the same checks into the same browser cache, and everything after
-//! that point works as if the tab were open here. In the other direction the
-//! deck shares its Codex-style readings, so the hub's phone page can show them.
+//! Claude and Gemini arrive exactly as the Browser Bridge pushes them, so they
+//! go through the same checks into the same browser cache, and everything after
+//! that point works as if the tab were open here. Codex and Antigravity arrive
+//! as finished windows and are kept in memory.
 
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::native_host;
-use crate::quota::ProviderQuota;
+use crate::quota::{now, ProviderQuota, QuotaWindow};
 
 const DEFAULT_PORT: u16 = 8787;
 const TIMEOUT: Duration = Duration::from_secs(5);
-/// Claude and Gemini are read together; one request serves both.
+/// One request serves every provider.
 const MIN_INTERVAL: Duration = Duration::from_secs(15);
 const MAX_RESPONSE_BYTES: u64 = 512 * 1024;
+/// The hub asks every five minutes; two missed rounds is stale.
+const FRESH_MAX_AGE_SECONDS: i64 = 15 * 60;
+const MAX_WINDOWS: usize = 8;
+const MAX_LABEL_CHARS: usize = 60;
 
 static SYNC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static LAST_SYNC: Mutex<Option<Instant>> = Mutex::new(None);
+static READINGS: LazyLock<Mutex<HashMap<String, CliPush>>> = LazyLock::new(Mutex::default);
+
+#[derive(Clone, Deserialize)]
+struct CliPush {
+    version: u32,
+    provider: String,
+    observed_at: i64,
+    payload: CliPayload,
+}
+
+#[derive(Clone, Deserialize)]
+struct CliPayload {
+    plan: Option<String>,
+    windows: Vec<QuotaWindow>,
+}
 
 #[derive(Deserialize)]
 struct Snapshot {
@@ -34,6 +54,8 @@ struct Snapshot {
 struct Providers {
     claude: Option<Value>,
     gemini: Option<Value>,
+    codex: Option<Value>,
+    antigravity: Option<Value>,
 }
 
 /// `host` or `host:port` as typed, pasted as a URL or not. `None` when empty.
@@ -98,6 +120,13 @@ pub async fn read(address: &str) -> Result<(), String> {
             let _ = native_host::store_if_newer(provider, &push);
         }
     }
+    if let Ok(mut readings) = READINGS.lock() {
+        for push in [snapshot.providers.codex, snapshot.providers.antigravity] {
+            if let Some(push) = push.and_then(|push| serde_json::from_value::<CliPush>(push).ok()) {
+                readings.insert(push.provider.clone(), push);
+            }
+        }
+    }
     Ok(())
 }
 
@@ -117,40 +146,35 @@ pub async fn sync(address: Option<String>) {
     }
 }
 
-fn shared(quota: &ProviderQuota) -> Option<Value> {
-    let ProviderQuota::Ok {
-        provider,
-        plan,
-        windows,
-        fetched_at,
-        stale: None,
-        ..
-    } = quota
-    else {
-        return None;
-    };
-    Some(serde_json::json!({
-        "version": 1,
-        "provider": provider,
-        "observed_at": fetched_at,
-        "payload": { "plan": plan, "windows": windows },
-    }))
+/// The hub's reading of a provider it asks through an official CLI, while it is
+/// fresh. `None` leaves the question to this PC.
+pub fn reading(address: Option<String>, provider: &'static str) -> Option<ProviderQuota> {
+    address?;
+    let push = READINGS.lock().ok()?.get(provider)?.clone();
+    quota(provider, push, now())
 }
 
-/// Sends a live reading to the hub in the background. Best effort.
-pub fn share(address: Option<String>, quota: &ProviderQuota) {
-    let (Some(address), Some(reading)) = (address, shared(quota)) else {
-        return;
-    };
-    tauri::async_runtime::spawn(async move {
-        if let Ok(client) = client() {
-            let _ = client
-                .post(format!("http://{address}/share"))
-                .json(&reading)
-                .send()
-                .await;
-        }
+fn quota(provider: &'static str, push: CliPush, current_time: i64) -> Option<ProviderQuota> {
+    let age = current_time.checked_sub(push.observed_at)?;
+    if push.version != 1 || push.provider != provider || !(-60..=FRESH_MAX_AGE_SECONDS).contains(&age)
+    {
+        return None;
+    }
+    let mut windows = push.payload.windows;
+    windows.truncate(MAX_WINDOWS);
+    windows.retain(|window| {
+        (0.0..=100.0).contains(&window.percent)
+            && window.label.chars().count() <= MAX_LABEL_CHARS
+            && window.resets_at.is_none_or(|reset| reset > current_time)
     });
+    if windows.is_empty() {
+        return None;
+    }
+    let mut quota = ProviderQuota::ok(provider, push.payload.plan, windows);
+    if let ProviderQuota::Ok { fetched_at, .. } = &mut quota {
+        *fetched_at = push.observed_at;
+    }
+    Some(quota)
 }
 
 #[cfg(test)]
@@ -170,12 +194,25 @@ mod tests {
     }
 
     #[test]
-    fn only_live_readings_are_shared() {
-        let live = ProviderQuota::ok("codex", Some("Plus".to_string()), Vec::new());
-        let reading = shared(&live).unwrap();
-        assert_eq!(reading["provider"], "codex");
-        assert_eq!(reading["payload"]["plan"], "Plus");
-        assert!(shared(&ProviderQuota::error("codex", "no")).is_none());
+    fn a_cli_reading_is_used_only_while_fresh_and_sound() {
+        let push = |observed_at: i64, percent: f64| -> CliPush {
+            serde_json::from_value(serde_json::json!({
+                "version": 1, "provider": "codex", "observed_at": observed_at,
+                "payload": { "plan": "Plus", "windows": [{
+                    "label": "Session (5h)", "percent": percent, "resets_at": 20_000,
+                    "window_seconds": 18_000, "severity": null
+                }] }
+            }))
+            .unwrap()
+        };
+        assert!(matches!(
+            quota("codex", push(10_000, 12.0), 10_100),
+            Some(ProviderQuota::Ok { fetched_at: 10_000, stale: None, .. })
+        ));
+        assert!(quota("codex", push(10_000, 12.0), 11_000).is_none());
+        assert!(quota("codex", push(19_990, 12.0), 20_000).is_none());
+        assert!(quota("codex", push(10_000, 120.0), 10_100).is_none());
+        assert!(quota("antigravity", push(10_000, 12.0), 10_100).is_none());
     }
 
     /// Against a running hub: `QUOTA_HUB=127.0.0.1:8787 cargo test -- --ignored live_hub`.
@@ -185,9 +222,7 @@ mod tests {
         let address = std::env::var("QUOTA_HUB").unwrap();
         tauri::async_runtime::block_on(async {
             read(&address).await.unwrap();
-            let quota = ProviderQuota::ok("codex", Some("Plus".to_string()), Vec::new());
-            share(Some(address), &quota);
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            assert!(reading(Some(address), "antigravity").is_some());
         });
         assert!(native_host::cache_exists("claude").unwrap());
         assert!(native_host::cache_exists("gemini").unwrap());

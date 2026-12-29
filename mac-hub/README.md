@@ -1,9 +1,11 @@
 # AI 額度中心（Mac）
 
-讓一台常開的 Mac 代替其他電腦開 claude.ai 與 Gemini。Windows 面板與手機都透過 Tailscale 向它拿數字。
+由一台常開的 Mac 統一讀取四個服務的額度。Windows 面板與手機都透過 Tailscale 向它拿數字，不管在哪台電腦使用，看到的都一樣。
 
-- **Claude、Gemini**：由 Mac 的 Chrome 分頁讀取，Windows 不用開網頁。
-- **Codex、Antigravity**：由 Windows 面板讀到後分享過來，給手機頁面看；Windows 都沒開時，手機會顯示上次的數字與時間。
+- **Claude、Gemini**：由 Mac 的 Chrome 分頁讀取。
+- **Codex、Antigravity**：由 Mac 上的官方指令（`codex`、`agy`）每 5 分鐘讀取一次。
+
+額度跟著帳號走，所以 Mac 要登入跟其他電腦相同的帳號。Mac 超過 15 分鐘沒有某個服務的新資料時，Windows 面板會改用自己讀到的。
 
 ## 安裝
 
@@ -16,6 +18,8 @@ python3 /tmp/ai-quota-deck-main/mac-hub/quota_hub.py install
 
 Mac 若詢問要不要安裝「命令列開發者工具」，請同意，裝完再執行一次。之後照畫面上的步驟設定 Chrome。更新時重新執行同樣兩行即可。
 
+- **Codex**：在 Mac 安裝 Codex App 並登入一次。
+- **Antigravity**：在 Mac 終端機執行 `curl -fsSL https://antigravity.google/cli/install.sh | bash`，重開終端機後執行 `agy login`。
 - **Windows**（v0.6.0 以上）：「AI 來源與顯示」→「Mac 額度中心」填入畫面顯示的位址，按「儲存」。
 - **手機**：用瀏覽器開啟畫面顯示的網址，再加入主畫面。
 
@@ -27,4 +31,4 @@ Mac 不能睡眠；Chrome 要開著，並留著已登入的 claude.ai 與 Gemini
 
 ## 隱私
 
-只存放與傳送額度百分比、方案名稱與重置時間，登入資料留在 Chrome。服務只回應這台 Mac 與同一個 Tailscale 網路的裝置，其他來源（包含家裡的區域網路）一律拒絕。
+只存放與傳送額度百分比、方案名稱與重置時間，登入資料留在 Mac 的 Chrome 與官方工具裡。服務只回應這台 Mac 與同一個 Tailscale 網路的裝置，其他來源（包含家裡的區域網路）一律拒絕。

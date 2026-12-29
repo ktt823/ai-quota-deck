@@ -6,7 +6,7 @@ Entries up to v0.3.6 are upstream AI Quota Deck by Joshua Wang; later ones belon
 
 ## v0.6.0 - 2026-12-29
 
-- 新增 Mac 額度中心（`mac-hub/`）：常開的 Mac 代替 Windows 開 claude.ai 與 Gemini，面板透過 Tailscale 讀取。在「AI 來源與顯示」填入 Mac 的位址即可啟用。
+- 新增 Mac 額度中心（`mac-hub/`）：由常開的 Mac 統一讀取 Claude、Codex、Antigravity、Gemini，各台面板透過 Tailscale 讀取。在「AI 來源與顯示」填入 Mac 的位址即可啟用。
 - 新增手機頁面：手機連上 Tailscale 後，用瀏覽器就能看所有額度。
 - Gemini 超過 10 分鐘沒有新資料才標示為「快取」（原本 5 分鐘）。
 

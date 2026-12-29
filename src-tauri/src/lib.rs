@@ -71,30 +71,27 @@ async fn claude_quota(app: AppHandle) -> ProviderQuota {
 
 #[tauri::command]
 async fn codex_quota(app: AppHandle) -> ProviderQuota {
-    let quota = codex::fetch().await;
-    hub::share(hub_address(&app), &quota);
-    quota
+    let address = hub_address(&app);
+    hub::sync(address.clone()).await;
+    match hub::reading(address, "codex") {
+        Some(quota) => quota,
+        None => codex::fetch().await,
+    }
 }
 
 #[tauri::command]
-async fn grok_quota(app: AppHandle) -> ProviderQuota {
-    let quota = grok::fetch().await;
-    hub::share(hub_address(&app), &quota);
-    quota
+async fn grok_quota() -> ProviderQuota {
+    grok::fetch().await
 }
 
 #[tauri::command]
-async fn grok_bot_quota(app: AppHandle) -> ProviderQuota {
-    let quota = grok_bot::fetch().await;
-    hub::share(hub_address(&app), &quota);
-    quota
+async fn grok_bot_quota() -> ProviderQuota {
+    grok_bot::fetch().await
 }
 
 #[tauri::command]
-async fn muse_quota(app: AppHandle) -> ProviderQuota {
-    let quota = muse::fetch().await;
-    hub::share(hub_address(&app), &quota);
-    quota
+async fn muse_quota() -> ProviderQuota {
+    muse::fetch().await
 }
 
 #[tauri::command]
@@ -105,9 +102,12 @@ async fn gemini_quota(app: AppHandle) -> ProviderQuota {
 
 #[tauri::command]
 async fn antigravity_quota(app: AppHandle) -> ProviderQuota {
-    let quota = antigravity::fetch().await;
-    hub::share(hub_address(&app), &quota);
-    quota
+    let address = hub_address(&app);
+    hub::sync(address.clone()).await;
+    match hub::reading(address, "antigravity") {
+        Some(quota) => quota,
+        None => antigravity::fetch().await,
+    }
 }
 
 #[tauri::command]
