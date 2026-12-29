@@ -127,6 +127,8 @@ The card normally appears within about three minutes or when the deck is brought
 
 The bridge and a matching signed-in tab must remain available for fresh readings. Background tabs are fine, but the bridge cannot update while the browser or tab is closed, the account is signed out, or the computer is asleep. The deck keeps the last reading as `cached` and requests a new one after wake or unlock.
 
+Uninstalling the app removes its connection to the browser but not the extension; remove the bridge in `chrome://extensions` yourself. Cached quota and settings are deleted only if you tick the delete-app-data box.
+
 After updating AI 額度面板, launch it once, then press the reload button of the bridge in `chrome://extensions` and refresh the open tabs.
 
 ---

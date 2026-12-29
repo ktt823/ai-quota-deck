@@ -1,6 +1,7 @@
 //! Claude quota, read from the OAuth token Claude Code leaves on disk.
 //! See ARCHITECTURE.md §3.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock};
@@ -17,7 +18,8 @@ use crate::claude_rate_limit::{
 };
 use crate::claude_web;
 use crate::quota::{
-    atomic_write, http_failure, now, rfc3339_to_unix, ProviderQuota, QuotaWindow, Stale,
+    atomic_write, credential_parse_problem, http_failure, now, rfc3339_to_unix, ProviderQuota,
+    QuotaWindow, Stale,
 };
 
 const PROVIDER: &str = "claude";
@@ -250,13 +252,22 @@ fn parse_cli_version(output: &str) -> Option<String> {
     .then(|| version.to_string())
 }
 
+/// Absolute PATH entries only. An empty or relative one would resolve against
+/// whatever folder the deck was started from, such as a downloaded project.
+pub(crate) fn absolute_path_dirs(path: Option<OsString>) -> Vec<PathBuf> {
+    path.map(|path| {
+        std::env::split_paths(&path)
+            .filter(|dir| dir.is_absolute())
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
 fn claude_cli_candidates() -> Vec<PathBuf> {
     let mut candidates = Vec::new();
-    if let Some(path) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&path) {
-            candidates.push(dir.join("claude.exe"));
-            candidates.push(dir.join("claude.cmd"));
-        }
+    for dir in absolute_path_dirs(std::env::var_os("PATH")) {
+        candidates.push(dir.join("claude.exe"));
+        candidates.push(dir.join("claude.cmd"));
     }
     if let Some(appdata) = std::env::var_os("APPDATA") {
         let npm = PathBuf::from(appdata).join("npm");
@@ -273,13 +284,19 @@ pub(crate) fn claude_command(path: &std::path::Path) -> Command {
     let is_cmd = path
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("cmd"));
-    if is_cmd {
+    let mut command = if is_cmd {
         let mut command = Command::new("cmd.exe");
         command.args(["/D", "/C"]).arg(path);
         command
     } else {
         Command::new(path)
+    };
+    // cmd.exe looks in the current directory before PATH, and an npm shim may
+    // ask it for a bare `node`, so never run from the folder we inherited.
+    if let Some(home) = dirs::home_dir() {
+        command.current_dir(home);
     }
+    command
 }
 
 /// Poll `child` until it exits or `timeout` passes. Returns whether it exited;
@@ -388,10 +405,9 @@ fn read_credentials_from_path(path: &Path) -> Result<Credentials, FetchError> {
             path.display()
         ))
     })?;
-    // serde_json errors carry a position, not file content, so this is safe to
-    // surface. Nothing below may ever interpolate the token itself.
     serde_json::from_str(&raw).map_err(|error| {
-        FetchError::plain(format!("unexpected shape in .credentials.json: {error}"))
+        let problem = credential_parse_problem(&error);
+        FetchError::plain(format!("unexpected shape in .credentials.json: {problem}"))
     })
 }
 
@@ -888,6 +904,47 @@ mod tests {
 
     fn browser_reading(observed_at: i64) -> claude_web::Reading {
         claude_web::Reading::for_test(observed_at)
+    }
+
+    #[test]
+    fn a_misshapen_credential_file_never_puts_the_token_in_the_message() {
+        let dir = std::env::temp_dir().join(format!("ktt823-credentials-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(".credentials.json");
+        for raw in [
+            r#"{"claudeAiOauth":"FAKE-SECRET"}"#,
+            r#""FAKE-SECRET""#,
+            r#"{"claudeAiOauth":{"accessToken":["FAKE-SECRET"]}}"#,
+            r#"{"claudeAiOauth":{"accessToken":"FAKE-SECRET""#,
+        ] {
+            std::fs::write(&path, raw).unwrap();
+            let Err(failure) = read_credentials_from_path(&path) else {
+                panic!("accepted {raw}");
+            };
+            assert!(!failure.message.contains("FAKE"), "{}", failure.message);
+            assert!(failure.message.contains("line 1"), "{}", failure.message);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_cli_is_never_looked_up_in_or_run_from_the_current_folder() {
+        let absolute = std::env::temp_dir();
+        let path = std::env::join_paths([
+            PathBuf::new(),
+            PathBuf::from("."),
+            PathBuf::from("tools"),
+            absolute.clone(),
+        ])
+        .unwrap();
+        assert_eq!(absolute_path_dirs(Some(path)), vec![absolute]);
+        assert!(absolute_path_dirs(None).is_empty());
+        for name in ["claude.exe", "claude.cmd"] {
+            assert_eq!(
+                claude_command(std::path::Path::new(name)).get_current_dir(),
+                dirs::home_dir().as_deref()
+            );
+        }
     }
 
     #[test]

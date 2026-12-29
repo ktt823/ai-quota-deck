@@ -1,10 +1,24 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the dashboard and widget windows",
-  "windows": ["main", "widget"],
+  "description": "Dashboard: events, and opening the two project links",
+  "windows": [
+    "main"
+  ],
   "permissions": [
-    "core:default",
-    "opener:default"
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:event:allow-emit-to",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://github.com/ktt823/ai-quota-deck"
+        },
+        {
+          "url": "https://github.com/JoshuaWang2211/ai-quota-deck"
+        }
+      ]
+    }
   ]
 }

@@ -5,6 +5,22 @@ use std::path::Path;
 /// bridge. Distinct from upstream's `ai-quota-deck` so both can be installed.
 pub const DATA_DIR: &str = "ktt823-quota-deck";
 
+/// Says where a credential file stopped making sense, never what stood there.
+/// serde_json's own message quotes the offending value, which in such a file
+/// can be a whole token, and these messages are shown on the card.
+pub fn credential_parse_problem(error: &serde_json::Error) -> String {
+    let (line, column) = (error.line(), error.column());
+    match error.classify() {
+        serde_json::error::Category::Data => {
+            format!("unexpected value at line {line} column {column}")
+        }
+        serde_json::error::Category::Eof => {
+            format!("file ends too early at line {line} column {column}")
+        }
+        _ => format!("invalid JSON at line {line} column {column}"),
+    }
+}
+
 /// One quota window as the dashboard renders it.
 ///
 /// `label` always originates with the provider — either a period name it

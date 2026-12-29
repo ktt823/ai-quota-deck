@@ -7,12 +7,6 @@ use serde_json::Value;
 
 pub const HOST_NAME: &str = "io.github.ktt823.ai_quota_deck";
 pub const BRIDGE_ORIGIN: &str = "chrome-extension://jlblffcabkbddjebkhmfjkocajchabic/";
-pub const GROK_ORIGIN: &str = "chrome-extension://bmpboaihdkpkjehbceegdmndkonlpdge/";
-pub const GEMINI_ORIGIN: &str = "chrome-extension://cdepnbhodggenlkdeelnocfckdendhad/";
-#[cfg(debug_assertions)]
-pub const GROK_DEV_ORIGIN: &str = "chrome-extension://kmkhanodbnikodfikifdgclglbchmapb/";
-#[cfg(debug_assertions)]
-pub const GEMINI_DEV_ORIGIN: &str = "chrome-extension://gmclhkmckmlkcfdgifoplejaadejfhbb/";
 
 const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
@@ -24,39 +18,10 @@ struct BrowserPush {
     payload: Value,
 }
 
-fn provider_for_origin(origin: &str) -> Option<&'static str> {
-    match origin {
-        GROK_ORIGIN => Some("grok"),
-        #[cfg(debug_assertions)]
-        GROK_DEV_ORIGIN => Some("grok"),
-        GEMINI_ORIGIN => Some("gemini"),
-        #[cfg(debug_assertions)]
-        GEMINI_DEV_ORIGIN => Some("gemini"),
-        _ => None,
-    }
-}
-
-fn origin_allows_provider(origin: &str, provider: &str) -> bool {
-    if origin == BRIDGE_ORIGIN {
-        return matches!(provider, "grok" | "gemini" | "claude");
-    }
-    provider_for_origin(origin) == Some(provider)
-}
-
+/// Only the bridge bundled with this app. Upstream's published extensions are
+/// controlled by someone else and were never used as a transport here.
 fn origin_is_allowed(origin: &str) -> bool {
-    origin == BRIDGE_ORIGIN || provider_for_origin(origin).is_some()
-}
-
-fn allowed_origins() -> Vec<&'static str> {
-    // Only the debug build pushes onto this, so release builds see an unused
-    // `mut` rather than a mistake.
-    #[allow(unused_mut)]
-    let mut origins = vec![BRIDGE_ORIGIN, GROK_ORIGIN, GEMINI_ORIGIN];
-    #[cfg(debug_assertions)]
-    origins.push(GROK_DEV_ORIGIN);
-    #[cfg(debug_assertions)]
-    origins.push(GEMINI_DEV_ORIGIN);
-    origins
+    origin == BRIDGE_ORIGIN
 }
 
 fn cache_dir() -> Result<PathBuf, String> {
@@ -189,12 +154,7 @@ fn accept_message(origin: &str, body: &[u8]) -> Result<BrowserPush, String> {
             push.version
         ));
     }
-    if !origin_allows_provider(origin, &push.provider) {
-        return Err(format!(
-            "origin {origin} cannot write provider {}",
-            push.provider
-        ));
-    }
+    cache_path(&push.provider)?;
     if push.provider == "claude" {
         push.payload = crate::claude_web::checked_payload(body)
             .ok_or_else(|| "the Claude push is not a plausible quota reading".to_string())?;
@@ -261,7 +221,7 @@ pub fn register() -> Result<PathBuf, String> {
         "description": "AI 額度面板 browser quota bridge",
         "path": executable,
         "type": "stdio",
-        "allowed_origins": allowed_origins()
+        "allowed_origins": [BRIDGE_ORIGIN]
     });
     let bytes = serde_json::to_vec_pretty(&manifest)
         .map_err(|error| format!("cannot serialize native host manifest: {error}"))?;
@@ -344,26 +304,30 @@ mod tests {
     }
 
     #[test]
-    fn origin_can_only_write_its_own_provider() {
-        assert!(accept_message(GROK_ORIGIN, &grok_message()).is_ok());
-        #[cfg(debug_assertions)]
-        assert!(accept_message(GROK_DEV_ORIGIN, &grok_message()).is_ok());
+    fn only_the_bundled_bridge_is_accepted() {
+        assert!(accept_message(BRIDGE_ORIGIN, &grok_message()).is_ok());
+        for origin in [
+            "chrome-extension://not-allowed/",
+            // Upstream's published Grok and Gemini extensions.
+            "chrome-extension://bmpboaihdkpkjehbceegdmndkonlpdge/",
+            "chrome-extension://cdepnbhodggenlkdeelnocfckdendhad/",
+        ] {
+            assert!(accept_message(origin, &grok_message()).is_err());
+            assert!(run(origin).is_err());
+        }
 
-        let wrong_provider = serde_json::to_vec(&serde_json::json!({
+        let unknown_provider = serde_json::to_vec(&serde_json::json!({
             "version": 1,
-            "provider": "gemini",
+            "provider": "../widget",
             "observed_at": 1_800_000_000,
             "payload": {}
         }))
         .unwrap();
-        assert!(accept_message(GROK_ORIGIN, &wrong_provider).is_err());
-        assert!(accept_message(BRIDGE_ORIGIN, &grok_message()).is_ok());
-        assert!(accept_message(BRIDGE_ORIGIN, &wrong_provider).is_ok());
-        assert!(accept_message("chrome-extension://not-allowed/", &grok_message()).is_err());
+        assert!(accept_message(BRIDGE_ORIGIN, &unknown_provider).is_err());
     }
 
     #[test]
-    fn only_the_bundled_bridge_can_write_claude_and_only_quota() {
+    fn a_claude_push_must_be_quota() {
         let message = |payload: Value| {
             serde_json::to_vec(&serde_json::json!({
                 "version": 1,
@@ -376,8 +340,6 @@ mod tests {
         let quota =
             message(serde_json::json!({ "limits": [{ "kind": "session", "percent": 10 }] }));
         assert!(accept_message(BRIDGE_ORIGIN, &quota).is_ok());
-        assert!(accept_message(GROK_ORIGIN, &quota).is_err());
-        assert!(accept_message(GEMINI_ORIGIN, &quota).is_err());
         assert!(accept_message(BRIDGE_ORIGIN, &message(serde_json::json!({}))).is_err());
     }
 
@@ -480,17 +442,6 @@ mod tests {
         assert!(roots
             .iter()
             .all(|root| !root.ends_with("NativeMessagingHosts")));
-    }
-
-    #[test]
-    fn release_origins_stay_separate_from_the_debug_extension() {
-        assert!(allowed_origins().contains(&BRIDGE_ORIGIN));
-        assert!(allowed_origins().contains(&GROK_ORIGIN));
-        assert!(allowed_origins().contains(&GEMINI_ORIGIN));
-        #[cfg(debug_assertions)]
-        assert!(allowed_origins().contains(&GROK_DEV_ORIGIN));
-        #[cfg(debug_assertions)]
-        assert!(allowed_origins().contains(&GEMINI_DEV_ORIGIN));
     }
 
     #[test]

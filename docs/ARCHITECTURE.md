@@ -160,11 +160,11 @@ worker suspension, and contains no credential.
 
 Registration lives at
 `HKCU\Software\Google\Chrome\NativeMessagingHosts\<host-name>`, pointing at a
-generated manifest whose `allowed_origins` contains the Deck companion ID plus
-the two legacy dedicated-extension IDs. The companion origin may write Gemini
-and Grok; each legacy origin remains restricted to its own provider. The app
-refreshes this manifest and registry value on startup so the path follows
-installed updates.
+generated manifest whose `allowed_origins` contains only the Deck companion ID.
+Upstream's published Gemini and Grok extensions are controlled by someone else
+and are not accepted. The app refreshes this manifest and registry value on
+startup so the path follows installed updates. A real uninstall removes the
+registry values; an update keeps them.
 
 ---
 
@@ -257,7 +257,18 @@ guarantee that the returned quota parsed successfully. This diagnostic does
 not change polling, refresh credentials, or clear the persisted cooldown.
 
 **Credentials stay in memory.** No token value may reach a log line, an error
-message, or a crash report.
+message, or a crash report. A parse error of a credential file reports only the
+line and column (`quota::credential_parse_problem`), because serde_json's own
+message quotes the offending value.
+
+**CLIs never run from the folder the deck was started in.** Only absolute `PATH`
+entries are searched, and every CLI starts in the home directory, so a file in a
+downloaded project cannot stand in for `claude`, `muse` or `node`.
+
+**The windows run only bundled scripts.** The CSP in `tauri.conf.json` allows
+nothing else, and Tauri adds the hashes of the two inline scripts at build time.
+`capabilities/` grants the dashboard events and its two project links, and the
+widget events only. A new link or plugin call has to be added there.
 
 ---
 

@@ -16,7 +16,9 @@ use std::os::windows::process::CommandExt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::claude::{claude_command as cli_command, provider_cache_dir, wait_child};
+use crate::claude::{
+    absolute_path_dirs, claude_command as cli_command, provider_cache_dir, wait_child,
+};
 use crate::quota::{
     atomic_write, label_for_window_minutes, now, ProviderQuota, QuotaWindow, Stale,
 };
@@ -184,12 +186,7 @@ fn executable_in(dir: &Path) -> Option<PathBuf> {
 }
 
 fn find_cli() -> Option<PathBuf> {
-    let mut dirs_to_search: Vec<PathBuf> = std::env::var_os("PATH")
-        .map(|path| std::env::split_paths(&path).collect())
-        .unwrap_or_default();
-    // A relative PATH entry would resolve against whatever folder the deck was
-    // started from.
-    dirs_to_search.retain(|dir| dir.is_absolute());
+    let mut dirs_to_search = absolute_path_dirs(std::env::var_os("PATH"));
     if let Some(local) = dirs::data_local_dir() {
         dirs_to_search.push(local.join("Programs").join("muse"));
     }
@@ -232,9 +229,6 @@ fn run(path: &Path, args: &[&str], timeout: Duration) -> Option<Output> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if let Some(home) = dirs::home_dir() {
-        command.current_dir(home);
-    }
     #[cfg(target_os = "windows")]
     command.creation_flags(CREATE_NO_WINDOW);
 

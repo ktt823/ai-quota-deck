@@ -8,6 +8,11 @@ Entries up to v0.3.6 are upstream AI Quota Deck by Joshua Wang; later ones belon
 
 - Claude 可以不登入 Claude Code CLI：Browser Bridge 會從已登入的 claude.ai 分頁讀取額度。有近期的網頁資料時不會查詢 Claude Code。
 - 更新後需要到 `chrome://extensions` 重新載入一次 Browser Bridge，它會多出讀取 `claude.ai` 的權限。
+- 安全性：登入檔格式異常時，錯誤訊息只顯示行號與欄位，不再可能帶出 token。
+- 安全性：只從絕對路徑尋找 Claude Code，並固定在使用者資料夾執行，不會執行到目前資料夾裡的同名檔案。
+- 安全性：瀏覽器通訊只接受隨附的 Browser Bridge，不再接受原作者的兩個商店版擴充功能。
+- 安全性：加上內容安全政策（CSP），並把視窗權限縮到實際需要的範圍。
+- 解除安裝時會移除瀏覽器連線設定；勾選「刪除應用程式數據」時，也會刪除額度快取與設定。
 
 ---
 

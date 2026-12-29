@@ -6,6 +6,9 @@ const read = (path) => fs.readFileSync(new URL(`../${path}`, import.meta.url), "
 const hook = read("src-tauri/installer-hooks.nsh");
 const config = JSON.parse(read("src-tauri/tauri.conf.json"));
 
+const macro = (name) =>
+  hook.replaceAll("\r\n", "\n").split(`!macro ${name}`)[1].split("!macroend")[0];
+
 test("only Tauri's finish-page action creates the desktop shortcut", () => {
   assert.equal(config.productName, "AI 額度面板");
   assert.equal(config.bundle.windows.nsis.template, undefined);
@@ -13,9 +16,40 @@ test("only Tauri's finish-page action creates the desktop shortcut", () => {
 });
 
 test("update-mode uninstall preserves current shortcuts", () => {
-  const guarded = hook.slice(hook.indexOf("${If} $UpdateMode <> 1"), hook.indexOf("${EndIf}"));
+  const guarded = macro("NSIS_HOOK_PREUNINSTALL");
+  assert.match(guarded, /^\s*\$\{If\} \$UpdateMode <> 1\n/);
   assert.match(guarded, /Delete "\$DESKTOP\\\$\{PRODUCTNAME\}\.lnk"/);
   assert.equal(hook.match(/Delete /g).length, guarded.match(/Delete /g).length);
+});
+
+test("uninstall removes the browser connection, and the data only on request", () => {
+  const cleanup = macro("NSIS_HOOK_POSTUNINSTALL");
+  assert.match(cleanup, /^\s*\$\{If\} \$UpdateMode <> 1\n/);
+  const host = read("src-tauri/src/native_host.rs");
+  const name = host.match(/HOST_NAME: &str = "([^"]+)"/)[1];
+  const roots = [...host.matchAll(/\("\w+", r"(Software\\[^"]+)"\)/g)].map(([, root]) => root);
+  assert.equal(roots.length, 6);
+  assert.deepEqual(
+    [...cleanup.matchAll(/DeleteRegKey HKCU "([^"]+)"/g)].map(([, key]) => key),
+    roots.map((root) => `${root}\\NativeMessagingHosts\\${name}`),
+  );
+  const dataDir = read("src-tauri/src/quota.rs").match(/DATA_DIR: &str = "([^"]+)"/)[1];
+  const [before, onRequest] = cleanup.split("${If} $DeleteAppDataCheckboxState = 1");
+  assert.doesNotMatch(before, /RMDir/);
+  assert.ok(onRequest.includes(`RMDir /r "$LOCALAPPDATA\\${dataDir}"`));
+});
+
+test("the windows run only their own scripts with the permissions they use", () => {
+  const { csp } = config.app.security;
+  assert.match(csp, /default-src 'none'/);
+  assert.doesNotMatch(csp, /unsafe|\*|https:/);
+  const permissions = ["default", "widget"].flatMap(
+    (name) => JSON.parse(read(`src-tauri/capabilities/${name}.json`)).permissions,
+  );
+  const links = [...read("src/index.html").matchAll(/href="(https:[^"]+)"/g)].map(([, url]) => url);
+  const opener = permissions.find((entry) => entry.identifier);
+  assert.deepEqual(opener.allow.map(({ url }) => url), links);
+  assert.ok(!permissions.some((entry) => String(entry).endsWith(":default")));
 });
 
 // Sharing any of these with upstream would make the two apps overwrite each

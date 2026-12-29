@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 
 use crate::quota::{
-    http_failure, label_for_window_minutes, rfc3339_to_unix, ProviderQuota, QuotaWindow, Stale,
+    credential_parse_problem, http_failure, label_for_window_minutes, rfc3339_to_unix,
+    ProviderQuota, QuotaWindow, Stale,
 };
 
 const PROVIDER: &str = "codex";
@@ -176,6 +177,13 @@ fn cached_session_fallback(reason: &str) -> Option<ProviderQuota> {
     quota
 }
 
+fn parse_auth(raw: &str) -> Result<Auth, String> {
+    serde_json::from_str(raw).map_err(|error| {
+        let problem = credential_parse_problem(&error);
+        format!("unexpected shape in auth.json: {problem}")
+    })
+}
+
 async fn live() -> Result<ProviderQuota, String> {
     let path = codex_home()
         .ok_or("could not locate the home directory")?
@@ -186,8 +194,7 @@ async fn live() -> Result<ProviderQuota, String> {
             path.display()
         )
     })?;
-    let auth: Auth =
-        serde_json::from_str(&raw).map_err(|e| format!("unexpected shape in auth.json: {e}"))?;
+    let auth: Auth = parse_auth(&raw)?;
 
     let response = usage_client()?
         .get(USAGE_URL)
@@ -359,6 +366,16 @@ mod tests {
             .join("tests")
             .join("fixtures")
             .join("rollout-sample.jsonl")
+    }
+
+    #[test]
+    fn a_misshapen_auth_file_never_puts_the_token_in_the_message() {
+        for raw in [r#"{"tokens":"FAKE-SECRET"}"#, r#""FAKE-SECRET""#] {
+            let Err(message) = parse_auth(raw) else {
+                panic!("accepted {raw}");
+            };
+            assert!(!message.contains("FAKE"), "{message}");
+        }
     }
 
     #[test]

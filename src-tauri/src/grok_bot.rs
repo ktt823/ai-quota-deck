@@ -11,7 +11,9 @@ use base64::{engine::general_purpose, Engine as _};
 use serde::{Deserialize, Serialize};
 
 use crate::claude::provider_cache_dir;
-use crate::quota::{http_failure, now, ProviderQuota, QuotaWindow, Stale};
+use crate::quota::{
+    credential_parse_problem, http_failure, now, ProviderQuota, QuotaWindow, Stale,
+};
 
 const PROVIDER: &str = "grok_bot";
 const USAGE_URL: &str = "https://api2.cursor.sh/aiserver.v1.DashboardService/GetSandUsageStatus";
@@ -97,7 +99,10 @@ fn snapshot_exists() -> bool {
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path, subject: &str) -> Result<T, String> {
     let raw =
         std::fs::read_to_string(path).map_err(|error| format!("cannot read {subject}: {error}"))?;
-    serde_json::from_str(&raw).map_err(|error| format!("cannot parse {subject}: {error}"))
+    serde_json::from_str(&raw).map_err(|error| {
+        let problem = credential_parse_problem(&error);
+        format!("cannot parse {subject}: {problem}")
+    })
 }
 
 #[cfg(target_os = "windows")]
@@ -195,7 +200,8 @@ fn load_credentials_from(profile: &Path) -> Result<Credentials, String> {
     )?;
     let key = master_key(&state)?;
     let accounts: Accounts = serde_json::from_str(&secrets.accounts)
-        .map_err(|error| format!("cannot parse Grok Bot's account list: {error}"))?;
+        .map_err(|error| credential_parse_problem(&error))
+        .map_err(|problem| format!("cannot parse Grok Bot's account list: {problem}"))?;
     let active = accounts
         .accounts
         .get(&accounts.active)

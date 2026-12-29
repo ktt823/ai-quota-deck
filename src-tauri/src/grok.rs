@@ -8,7 +8,8 @@ use serde::Deserialize;
 
 use crate::native_host;
 use crate::quota::{
-    http_failure, now, rfc3339_to_unix, ProviderQuota, QuotaWindow, Stale, UsageSlice,
+    credential_parse_problem, http_failure, now, rfc3339_to_unix, ProviderQuota, QuotaWindow,
+    Stale, UsageSlice,
 };
 
 const PROVIDER: &str = "grok";
@@ -221,6 +222,13 @@ pub async fn fetch() -> ProviderQuota {
     cli_quota
 }
 
+fn parse_auth(raw: &str) -> Result<HashMap<String, AuthEntry>, String> {
+    serde_json::from_str(raw).map_err(|error| {
+        let problem = credential_parse_problem(&error);
+        format!("unexpected shape in auth.json: {problem}")
+    })
+}
+
 async fn try_fetch() -> Result<ProviderQuota, String> {
     let path = auth_path().ok_or("could not locate the home directory")?;
     let raw = std::fs::read_to_string(&path).map_err(|e| {
@@ -229,8 +237,7 @@ async fn try_fetch() -> Result<ProviderQuota, String> {
             path.display()
         )
     })?;
-    let entries: HashMap<String, AuthEntry> =
-        serde_json::from_str(&raw).map_err(|e| format!("unexpected shape in auth.json: {e}"))?;
+    let entries: HashMap<String, AuthEntry> = parse_auth(&raw)?;
     let credential = newest_credential(entries, now()).ok_or("auth.json held no credentials")?;
 
     if credential
@@ -438,6 +445,16 @@ fn expired_token() -> ProviderQuota {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_misshapen_auth_file_never_puts_the_token_in_the_message() {
+        for raw in [r#"{"access_token":"FAKE-SECRET"}"#, r#""FAKE-SECRET""#] {
+            let Err(message) = parse_auth(raw) else {
+                panic!("accepted {raw}");
+            };
+            assert!(!message.contains("FAKE"), "{message}");
+        }
+    }
 
     #[test]
     fn names_the_period_from_the_providers_own_enum() {
