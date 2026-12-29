@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same palette as mac-hub/phone.html. -->
+<resources>
+    <color name="page">#E9EEF4</color>
+    <color name="card">#FFFFFF</color>
+    <color name="text">#24333F</color>
+    <color name="sub">#5B6B77</color>
+    <color name="ok">#1E8449</color>
+    <color name="warning">#B06A00</color>
+    <color name="critical">#C0392B</color>
+    <bool name="light_bars">true</bool>
+    <color name="launcher_background">#E9EEF4</color>
+</resources>

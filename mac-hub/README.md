@@ -21,7 +21,7 @@ Mac 若詢問要不要安裝「命令列開發者工具」，請同意，裝完�
 - **Codex**：在 Mac 安裝 Codex App 並登入一次。
 - **Antigravity**：在 Mac 終端機執行 `curl -fsSL https://antigravity.google/cli/install.sh | bash`，重開終端機後執行 `agy login`。
 - **Windows**（v0.6.0 以上）：「AI 來源與顯示」→「Mac 額度中心」填入畫面顯示的位址，按「儲存」。
-- **手機**：用瀏覽器開啟畫面顯示的網址，再加入主畫面。
+- **手機**：用瀏覽器開啟畫面顯示的網址，再加入主畫面。Android 也可以安裝有主畫面小工具的 [App](../android/README.md)。
 
 ## 需要保持的狀態
 

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <ImageView
+        android:id="@+id/logo"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:layout_marginEnd="12dp" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:baselineAligned="true"
+        android:orientation="horizontal">
+
+        <TextView
+            style="@style/Note"
+            android:layout_marginEnd="5dp"
+            android:text="@string/session" />
+
+        <TextView
+            android:id="@+id/session_value"
+            style="@style/Figure"
+            android:layout_marginEnd="5dp" />
+
+        <TextView
+            android:id="@+id/session_reset"
+            style="@style/Note" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:baselineAligned="true"
+        android:orientation="horizontal">
+
+        <TextView
+            style="@style/Note"
+            android:layout_marginEnd="5dp"
+            android:text="@string/weekly" />
+
+        <TextView
+            android:id="@+id/weekly_value"
+            style="@style/Figure"
+            android:layout_marginEnd="5dp" />
+
+        <TextView
+            android:id="@+id/weekly_reset"
+            style="@style/Note" />
+    </LinearLayout>
+</LinearLayout>

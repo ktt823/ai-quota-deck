@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI 額度</string>
+    <string name="widget_name">AI 剩餘額度</string>
+    <string name="widget_description">Claude、Codex、Antigravity、Gemini 還剩多少額度</string>
+    <string name="session">5 小時</string>
+    <string name="weekly">每週</string>
+    <string name="refresh">重新整理</string>
+    <string name="address">Mac 位址</string>
+    <string name="address_hint">例如 100.101.102.103</string>
+    <string name="address_help">填入 Mac 額度中心顯示的位址。手機要先連上 Tailscale。</string>
+    <string name="save">儲存</string>
+    <string name="connecting">連線中…</string>
+    <string name="retry">重試</string>
+    <string name="change_address">更改位址</string>
+    <string name="unreachable">連不到 Mac。\n請確認手機的 Tailscale 已連線，而且 Mac 沒有睡眠。</string>
+    <string name="tap_to_set_up">點一下，填入 Mac 位址</string>
+    <string name="no_data">還沒有額度資料</string>
+</resources>
