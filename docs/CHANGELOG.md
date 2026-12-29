@@ -4,6 +4,12 @@ Entries up to v0.3.6 are upstream AI Quota Deck by Joshua Wang; later ones belon
 
 ---
 
+## v0.5.2 - 2026-12-29
+
+- 修正：小工具或橫條內容變寬時會自動往左靠，右邊的按鈕不再超出螢幕。
+
+---
+
 ## v0.5.1 - 2026-12-29
 
 - 小工具與橫條：Claude 或 Gemini 太久沒收到瀏覽器資料時，名稱會變成橘色並閃爍，點一下就用 Chrome 開啟該網頁（沒有 Chrome 時用預設瀏覽器），收到資料後自動恢復。

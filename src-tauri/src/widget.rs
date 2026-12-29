@@ -380,6 +380,45 @@ fn clamped_position(
     ))
 }
 
+/// Where a strip that grew must start so its controls stay on the monitor.
+fn fit_horizontally(x: i32, width: u32, screen: ScreenRect) -> i32 {
+    let max_x = i64::from(screen.x) + i64::from(screen.width) - i64::from(width);
+    i64::from(x).min(max_x).max(i64::from(screen.x)) as i32
+}
+
+/// Shifts a user-placed companion left when its content outgrew the monitor it
+/// is on, and back towards the saved place when the content shrinks again. It
+/// never changes the height, the monitor or the saved position.
+fn keep_controls_visible(
+    window: &WebviewWindow,
+    state: &WidgetState,
+    preferences: &WidgetPreferences,
+) -> Result<(), String> {
+    let current = window.outer_position().map_err(|error| error.to_string())?;
+    let size = window.outer_size().map_err(|error| error.to_string())?;
+    let Some(monitor) = window.current_monitor().map_err(|error| error.to_string())? else {
+        return Ok(());
+    };
+    let screen = ScreenRect {
+        x: monitor.position().x,
+        y: monitor.position().y,
+        width: monitor.size().width,
+        height: monitor.size().height,
+    };
+    let wanted = saved_position(preferences)
+        .filter(|saved| screen.contains(saved.x, saved.y))
+        .map_or(current.x, |saved| saved.x);
+    let x = fit_horizontally(wanted, size.width, screen);
+    if x == current.x {
+        return Ok(());
+    }
+    let position = PhysicalPosition::new(x, current.y);
+    state.expect_programmatic_position(position);
+    window
+        .set_position(position)
+        .map_err(|error| error.to_string())
+}
+
 fn place_on_screen(
     window: &WebviewWindow,
     preferences: &WidgetPreferences,
@@ -600,13 +639,21 @@ pub fn resize(
     let result = (|| -> Result<(), String> {
         window.set_size(size).map_err(|error| error.to_string())?;
         // Once the user has placed a companion, content-driven resizing must
-        // never touch its coordinates. Re-running monitor selection here made
+        // not run monitor placement again. Re-running monitor selection here made
         // mixed-DPI physical positions look off-screen and snapped a correctly
         // saved Strip back to the default top-right position a few seconds
         // after a drag. A never-positioned companion still gets its initial
         // top-right anchor after the measured size is known.
-        if state.user_drag_active() || !should_place_after_resize(&preferences) {
+        if state.user_drag_active() {
             return Ok(());
+        }
+        if !should_place_after_resize(&preferences) {
+            // The taskbar overlay has its own placement.
+            return if preferences.strip && preferences.taskbar_overlay {
+                Ok(())
+            } else {
+                keep_controls_visible(window, state, &preferences)
+            };
         }
         let position = place_on_screen(window, &preferences)?;
         state.expect_programmatic_position(position);
@@ -776,6 +823,15 @@ mod tests {
         preferences.x = Some(285);
         preferences.y = Some(1_789);
         assert!(!should_place_after_resize(&preferences));
+    }
+
+    #[test]
+    fn a_companion_that_outgrew_the_monitor_moves_left_only_as_needed() {
+        let main = screen(0, 0, 2560, 1600);
+        assert_eq!(fit_horizontally(1591, 966, main), 1591);
+        assert_eq!(fit_horizontally(1591, 1460, main), 1100);
+        assert_eq!(fit_horizontally(100, 3000, main), 0);
+        assert_eq!(fit_horizontally(-900, 1000, screen(-1920, 0, 1920, 1080)), -1000);
     }
 
     #[test]
