@@ -256,6 +256,14 @@ body {
   filter: brightness(0) invert(1);
 }
 
+/* The reset time sits under its percentage. */
+.metric-figure {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+
 .metric-reset {
   color: var(--label);
   font-size: 8.5px;
@@ -384,6 +392,12 @@ body {
 
 :root[data-mode="strip"] .widget-provider:last-child {
   border-right: 0;
+}
+
+/* Every figure keeps room for the second line, so percentages line up across
+   providers whether or not they have a reset time. */
+:root[data-mode="strip"] .metric-figure {
+  min-height: 22px;
 }
 
 :root[data-mode="strip"] .widget-empty {

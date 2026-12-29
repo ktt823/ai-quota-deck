@@ -84,12 +84,11 @@ function renderMetric(window_) {
   const metric = el("span", `widget-metric ${tone === "ok" && ahead ? "warning" : tone}`);
   const percent = displayedPercent(window_.percent, preferences.usage_display);
   metric.title = describe(window_);
-  metric.append(
-    el("span", "metric-period", translateLabel(compactWindowLabel(window_))),
-    el("span", "metric-value", `${Math.round(percent)}%`),
-  );
+  const figure = el("span", "metric-figure");
+  figure.append(el("span", "metric-value", `${Math.round(percent)}%`));
   const resetTime = sessionResetTime(window_, nowSec());
-  if (resetTime) metric.append(el("span", "metric-reset", `↻${resetTime}`));
+  if (resetTime) figure.append(el("span", "metric-reset", resetTime));
+  metric.append(el("span", "metric-period", translateLabel(compactWindowLabel(window_))), figure);
   return metric;
 }
 

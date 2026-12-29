@@ -6,6 +6,7 @@ Entries up to v0.3.6 are upstream AI Quota Deck by Joshua Wang; later ones belon
 
 ## v0.5.3 - 2026-12-29
 
+- 5 小時的重置時間改放在百分比下方。
 - 小工具與橫條的 Antigravity 改為顯示 Gemini 的 5 小時（含重置時間）與每週額度；滑鼠移上去會顯示 Claude+GPT 的額度。
 
 ---
