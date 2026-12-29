@@ -399,6 +399,23 @@ fn record_refresh_failure() {
     }
 }
 
+/// Claude Code also keeps other sign-ins, such as those of MCP servers, in this
+/// file, so it can exist without a Claude login in it.
+fn holds_no_login(path: &Path) -> bool {
+    use serde_json::Value;
+    let Some(Value::Object(file)) = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+    else {
+        return false;
+    };
+    match file.get("claudeAiOauth") {
+        None | Some(Value::Null) => true,
+        Some(Value::Object(login)) => login.get("accessToken").is_none_or(Value::is_null),
+        Some(_) => false,
+    }
+}
+
 fn read_credentials_from_path(path: &Path) -> Result<Credentials, FetchError> {
     let raw = std::fs::read_to_string(path).map_err(|error| {
         FetchError::plain(format!(
@@ -733,7 +750,7 @@ async fn fetch_cli() -> ProviderQuota {
     let Some(path) = credentials_path() else {
         return ProviderQuota::error(PROVIDER, "could not locate the home directory");
     };
-    if matches!(path.try_exists(), Ok(false)) {
+    if matches!(path.try_exists(), Ok(false)) || holds_no_login(&path) {
         let reason = "Claude Code's local sign-in is missing.";
         let cache_exists =
             usage_cache_path().is_some_and(|path| matches!(path.try_exists(), Ok(true)));
@@ -910,6 +927,29 @@ mod tests {
 
     fn browser_reading(observed_at: i64) -> claude_web::Reading {
         claude_web::Reading::for_test(observed_at)
+    }
+
+    #[test]
+    fn a_credential_file_without_a_claude_login_counts_as_signed_out() {
+        let path = std::env::temp_dir().join(format!("ktt823-no-login-{}", std::process::id()));
+        for (raw, signed_out) in [
+            (r#"{}"#, true),
+            (r#"{"mcpOAuth":{"server":{"accessToken":"FAKE"}}}"#, true),
+            (r#"{"claudeAiOauth":null}"#, true),
+            (r#"{"claudeAiOauth":{"scopes":[]}}"#, true),
+            (r#"{"claudeAiOauth":{"accessToken":"FAKE"}}"#, false),
+            (r#"{"claudeAiOauth":"FAKE"}"#, false),
+            (r#"{"claudeAi"#, false),
+        ] {
+            std::fs::write(&path, raw).unwrap();
+            assert_eq!(holds_no_login(&path), signed_out, "{raw}");
+            if signed_out {
+                // Without the check, the card blamed the last column of the file.
+                let failure = read_credentials_from_path(&path).err().unwrap();
+                assert!(failure.message.contains("line 1 column"), "{}", failure.message);
+            }
+        }
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]
