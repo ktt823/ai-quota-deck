@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-Hant-TW">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AI Quota Deck</title>
+    <title>AI 額度面板</title>
     <script>
       // Ahead of first paint, so opening the panel never flashes the wrong
       // theme at you. main.js owns every change after this.
@@ -22,18 +22,18 @@
   <body>
     <div class="deck">
       <header class="deck-head">
-        <span class="wordmark">Quota Deck</span>
+        <span class="wordmark">AI 額度面板</span>
 
         <div class="refresh-status" aria-live="polite">
-          <span id="updated">Last updated: —</span>
-          <span id="countdown">Refresh scheduled</span>
+          <span id="updated">上次更新：—</span>
+          <span id="countdown">已排定更新</span>
         </div>
 
         <button
           class="tool"
           id="widget-mode"
           type="button"
-          title="Show desktop widget"
+          title="顯示桌面小工具"
           aria-pressed="false"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -49,24 +49,24 @@
             />
             <path d="M5 6h6M5 9h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
           </svg>
-          <span>Widget</span>
+          <span>小工具</span>
         </button>
 
         <button
           class="tool"
           id="strip-mode"
           type="button"
-          title="Show strip"
+          title="顯示橫條"
           aria-pressed="false"
         >
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <rect x="1.5" y="4" width="13" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" />
             <path d="M4 8h2M8 8h1.5M11.5 8H13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
           </svg>
-          <span>Strip</span>
+          <span>橫條</span>
         </button>
 
-        <button class="tool" id="theme" type="button" title="Switch theme">
+        <button class="tool" id="theme" type="button" title="切換主題">
           <svg class="icon-to-dark" viewBox="0 0 16 16" aria-hidden="true">
             <path
               d="M13 9.6A5.4 5.4 0 0 1 6.4 3 5.6 5.6 0 1 0 13 9.6Z"
@@ -94,12 +94,20 @@
       <main class="providers" id="providers"></main>
 
       <footer class="deck-foot">
-        <span>v0.3.6</span>
-        <a
-          href="https://github.com/JoshuaWang2211/ai-quota-deck"
-          target="_blank"
-          rel="noopener noreferrer"
-        >GitHub Repo</a>
+        <span>v0.4.0</span>
+        <span>
+          <a
+            href="https://github.com/ktt823/ai-quota-deck"
+            target="_blank"
+            rel="noopener noreferrer"
+          >GitHub</a>
+          ·
+          <a
+            href="https://github.com/JoshuaWang2211/ai-quota-deck"
+            target="_blank"
+            rel="noopener noreferrer"
+          >原作 Joshua Wang</a>
+        </span>
       </footer>
     </div>
 

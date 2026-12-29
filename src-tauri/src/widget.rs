@@ -18,12 +18,13 @@ const DEFAULT_WIDGET_HEIGHT: f64 = 164.0;
 const MIN_WIDGET_WIDTH: f64 = 200.0;
 const MAX_WIDGET_WIDTH: f64 = 360.0;
 const MIN_WIDGET_HEIGHT: f64 = 72.0;
-// Six configured providers plus the header need about 300 px. This is only a
+// Seven configured providers plus the header need about 300 px. This is only a
 // clamp; the companion still shrinks to its measured content when fewer are on.
 const MAX_WIDGET_HEIGHT: f64 = 360.0;
 const DEFAULT_STRIP_WIDTH: f64 = 560.0;
 const MIN_STRIP_WIDTH: f64 = 300.0;
-const MAX_STRIP_WIDTH: f64 = 900.0;
+// Seven providers with every window showing measure about 970 px.
+const MAX_STRIP_WIDTH: f64 = 1200.0;
 const STRIP_HEIGHT: f64 = 40.0;
 const SCREEN_MARGIN: i32 = 24;
 const USER_DRAG_WINDOW: Duration = Duration::from_secs(30);
@@ -253,7 +254,7 @@ impl ScreenRect {
 }
 
 fn preferences_path() -> Option<PathBuf> {
-    dirs::data_local_dir().map(|dir| dir.join("ai-quota-deck").join("widget.json"))
+    dirs::data_local_dir().map(|dir| dir.join(crate::quota::DATA_DIR).join("widget.json"))
 }
 
 fn persist(preferences: &WidgetPreferences) -> Result<(), String> {

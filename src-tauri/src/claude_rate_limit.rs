@@ -40,7 +40,7 @@ pub fn credential_generation(path: &Path) -> i64 {
 }
 
 fn provider_cache_dir() -> Option<PathBuf> {
-    dirs::data_local_dir().map(|dir| dir.join("ai-quota-deck").join("provider-cache"))
+    dirs::data_local_dir().map(|dir| dir.join(crate::quota::DATA_DIR).join("provider-cache"))
 }
 
 fn rate_limit_cache_path() -> Option<PathBuf> {

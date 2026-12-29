@@ -1,3 +1,4 @@
+import { duration, translateLabel, translateMessage, translatePlan } from "./i18n.js";
 import {
   compactProviderName,
   compactWindowLabel,
@@ -41,32 +42,22 @@ function el(tag, className, text) {
   return node;
 }
 
-function duration(seconds) {
-  const days = Math.floor(seconds / 86_400);
-  const hours = Math.floor((seconds % 86_400) / 3_600);
-  const minutes = Math.floor((seconds % 3_600) / 60);
-  if (days) return `${days}d ${hours}h`;
-  if (hours) return `${hours}h ${minutes}m`;
-  if (minutes) return `${minutes}m`;
-  return `${Math.max(0, seconds)}s`;
-}
-
 function age(timestampMs) {
-  if (!timestampMs) return "Waiting for data";
+  if (!timestampMs) return "等待資料";
   const seconds = Math.max(0, Math.floor((Date.now() - timestampMs) / 1_000));
-  if (seconds < 60) return "Updated just now";
-  return `Updated ${duration(seconds)} ago`;
+  if (seconds < 60) return "剛剛更新";
+  return `${duration(seconds)}前更新`;
 }
 
 function staleDetails(providerId, quota) {
   if (!quota?.stale) return null;
-  const details = ["Cached data"];
+  const details = ["快取資料"];
   if (quota.stale.observed_at) {
-    details[0] = `Cached · ${duration(Math.max(0, nowSec() - quota.stale.observed_at))} old`;
+    details[0] = `快取 · ${duration(Math.max(0, nowSec() - quota.stale.observed_at))}前`;
   }
-  if (quota.stale.reason) details.push(quota.stale.reason);
+  if (quota.stale.reason) details.push(translateMessage(quota.stale.reason));
   const waitMs = (snapshot.backoffUntil[providerId] ?? 0) - Date.now();
-  if (waitMs > 0) details.push(`Retrying in ${duration(Math.ceil(waitMs / 1_000))}`);
+  if (waitMs > 0) details.push(`${duration(Math.ceil(waitMs / 1_000))}後重試`);
   return details.join(" · ");
 }
 
@@ -76,12 +67,12 @@ function renderMetric(window_) {
   const displayLabel = usageDisplayLabel(preferences.usage_display);
   const reset = window_.resets_at
     ? window_.resets_at > nowSec()
-      ? ` · Resets in ${duration(window_.resets_at - nowSec())}`
-      : " · Resetting now"
+      ? ` · ${duration(window_.resets_at - nowSec())}後重置`
+      : " · 重置中"
     : "";
-  metric.title = `${window_.label}: ${Math.round(percent)}% ${displayLabel}${reset}`;
+  metric.title = `${translateLabel(window_.label)}：${displayLabel} ${Math.round(percent)}%${reset}`;
   metric.append(
-    el("span", "metric-period", compactWindowLabel(window_)),
+    el("span", "metric-period", translateLabel(compactWindowLabel(window_))),
     el("span", "metric-value", `${Math.round(percent)}%`),
   );
   return metric;
@@ -91,12 +82,12 @@ function renderProvider(provider, quota) {
   const row = el("section", `widget-provider${quota?.stale ? " cached" : ""}`);
   const identity = el("div", "provider-identity");
   const name = el("span", "provider-name", compactProviderName(provider, preferences.strip));
-  name.title = quota?.plan ? `${provider.name} · ${quota.plan}` : provider.name;
+  name.title = quota?.plan ? `${provider.name} · ${translatePlan(quota.plan)}` : provider.name;
   identity.append(name);
 
   const stale = staleDetails(provider.id, quota);
   if (stale) {
-    const cached = el("span", "cached-label", "cached");
+    const cached = el("span", "cached-label", "快取");
     cached.title = stale;
     identity.append(cached);
     row.title = stale;
@@ -109,13 +100,13 @@ function renderProvider(provider, quota) {
   } else if (quota.status !== "ok") {
     const quiet = quota.status === "unavailable" || quota.status === "not_configured";
     const state = el("span", `provider-state${quiet ? "" : " problem"}`, quiet ? "—" : "!");
-    if (quota.message) state.title = quota.message;
+    if (quota.message) state.title = translateMessage(quota.message);
     metrics.append(state);
   } else {
     const windows = widgetWindows(provider.id, quota.windows);
     if (!windows.length) {
       const missing = el("span", "widget-metric unavailable");
-      missing.title = `${provider.name} does not report a 7-day quota.`;
+      missing.title = `${provider.name} 沒有回報 7 天額度。`;
       missing.append(el("span", "metric-period", "7d"), el("span", "metric-value", "—"));
       metrics.append(missing);
     } else {
@@ -232,7 +223,7 @@ function render() {
   providersEl.replaceChildren(
     ...(configured.length
       ? configured.map((provider) => renderProvider(provider, snapshot.results[provider.id]))
-      : [el("p", "widget-empty", allHidden ? "All providers hidden" : "No providers detected")]),
+      : [el("p", "widget-empty", allHidden ? "已隱藏所有服務" : "沒有偵測到服務")]),
   );
   statusEl.textContent = age(snapshot.updatedAt);
   scheduleResize();
@@ -245,19 +236,19 @@ function applyPreferences(next) {
   document.documentElement.dataset.taskbarOverlay = preferences.taskbar_overlay.toString();
   widgetEl.setAttribute(
     "aria-label",
-    preferences.strip ? "AI quota strip" : "AI quota widget",
+    preferences.strip ? "AI 額度橫條" : "AI 額度小工具",
   );
-  lockWidgetEl.title = preferences.locked ? "Unlock widget position" : "Lock widget position";
+  lockWidgetEl.title = preferences.locked ? "解除鎖定位置" : "鎖定位置";
   lockWidgetEl.setAttribute(
     "aria-label",
-    preferences.locked ? "Unlock widget position" : "Lock widget position",
+    preferences.locked ? "解除鎖定位置" : "鎖定位置",
   );
   taskbarOverlayEl.title = preferences.taskbar_overlay
-    ? "Stop keeping the strip above the taskbar"
-    : "Keep strip above the taskbar";
+    ? "取消釘選在工作列上方"
+    : "釘選在工作列上方";
   taskbarOverlayEl.setAttribute("aria-label", taskbarOverlayEl.title);
   taskbarOverlayEl.setAttribute("aria-pressed", preferences.taskbar_overlay.toString());
-  hideWidgetEl.title = preferences.strip ? "Hide strip" : "Hide widget";
+  hideWidgetEl.title = preferences.strip ? "隱藏橫條" : "隱藏小工具";
   hideWidgetEl.setAttribute("aria-label", hideWidgetEl.title);
   render();
 }
@@ -293,7 +284,7 @@ taskbarOverlayEl.addEventListener("click", () => {
   void invoke("set_taskbar_overlay", { enabled: !preferences.taskbar_overlay })
     .then(applyPreferences)
     .catch((error) => {
-      taskbarOverlayEl.title = `Could not change taskbar overlay: ${error}`;
+      taskbarOverlayEl.title = `無法變更工作列釘選：${error}`;
     });
 });
 

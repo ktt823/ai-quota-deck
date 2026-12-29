@@ -1,6 +1,9 @@
-# 📊 AI Quota Deck
+# 📊 AI 額度面板
 
-A Windows tray dashboard for Claude Code, Codex, Antigravity, Gemini, Grok, and Grok Bot usage limits.
+> A personal fork of [JoshuaWang2211/ai-quota-deck](https://github.com/JoshuaWang2211/ai-quota-deck) (AI Quota Deck) by Joshua Wang, MIT licensed.
+> It adds a Traditional Chinese interface and Muse Code, and uses its own name and identifiers so both apps can be installed together.
+
+A Windows tray dashboard for Claude Code, Codex, Antigravity, Muse Code, Gemini, Grok, and Grok Bot usage limits.
 
 📘 [繁體中文](./README.zh-TW.md)
 
@@ -10,18 +13,20 @@ A Windows tray dashboard for Claude Code, Codex, Antigravity, Gemini, Grok, and 
 
 ### Dashboard
 <p align="center">
-  <img src="./assets/screenshot.png" alt="AI Quota Deck full dashboard in dark mode" width="500">
+  <img src="./assets/screenshot.png" alt="AI 額度面板 full dashboard in dark mode" width="500">
 </p>
 
 ### Widget
 <p align="center">
-  <img src="./assets/screenshot2.png" alt="AI Quota Deck widget view" width="320">
+  <img src="./assets/screenshot2.png" alt="AI 額度面板 widget view" width="320">
 </p>
 
 ### Strip
 <p align="center">
-  <img src="./assets/screenshot3.png" alt="AI Quota Deck strip view" width="500">
+  <img src="./assets/screenshot3.png" alt="AI 額度面板 strip view" width="500">
 </p>
+
+<p align="center"><sub>Figures shown are sample data.</sub></p>
 
 The dashboard includes reset times, pace indicators, plan badges, and cached-data status. Widget and Strip views keep the essential color-coded percentages in sight. Choose whether every view shows allowance used or allowance remaining.
 
@@ -34,6 +39,7 @@ The dashboard includes reset times, pace indicators, plan badges, and cached-dat
 | **Claude** | 5-hour, weekly, and model-specific limits when available | Sign in to Claude Code |
 | **Codex** | Monthly (Free) or weekly (Plus), depending on the account | Sign in to Codex Desktop |
 | **Antigravity** | Weekly and 5-hour limits for the Gemini pool and the Claude + GPT pool | Keep Antigravity IDE open |
+| **Muse** | 5-hour and weekly (Muse Code subscription only) | Install Muse Code 1.4.13+ and sign in |
 | **Gemini** | 5-hour and weekly | [Advanced Browser Bridge setup](#advanced-gemini-and-grok) |
 | **Grok** | Weekly and product breakdown; free query limits when applicable | Browser Bridge, or Grok Build fallback |
 | **Grok Bot** | Independent weekly allowance | Sign in to the Grok Bot desktop app |
@@ -60,8 +66,8 @@ In Strip view, click the pin-shaped taskbar button, then drag the Strip to any f
 
 **Requires Windows 10 or 11.**
 
-1. [Download the latest installer](https://github.com/JoshuaWang2211/ai-quota-deck/releases/latest/download/ai-quota-deck_0.3.6_x64-setup.exe).
-2. Run it, then launch **AI Quota Deck**.
+1. Download an installer from [Releases](https://github.com/ktt823/ai-quota-deck/releases), or build one with `npm ci` and `npm run tauri -- build` if none is published yet.
+2. Run it, then launch **AI 額度面板**.
 3. Close the window to return it to the system tray; left-click the tray icon to reopen it.
 
 **Codex:** sign in to Codex Desktop.
@@ -89,7 +95,7 @@ Widget and Strip remember separate positions. Open the dashboard or hide either 
 
 > This setup is more involved. It requires Chromium Developer mode, a manually loaded unpacked extension, and a signed-in Gemini or Grok tab.
 
-Gemini and Grok usage is read from a browser tab through the bundled **AI Quota Deck Browser Bridge**. Skip this section if you only use Claude Code, Codex, Antigravity, or Grok Bot.
+Gemini and Grok usage is read from a browser tab through the bundled **AI 額度面板 Browser Bridge**. Skip this section if you only use Claude Code, Codex, Antigravity, or Grok Bot.
 
 - Gemini requires the bridge.
 - Grok prefers the bridge but can fall back to a signed-in Grok Build CLI.
@@ -97,11 +103,11 @@ Gemini and Grok usage is read from a browser tab through the bundled **AI Quota 
 
 ### Setup
 
-1. Launch AI Quota Deck once and open **AI sources & display** near the top of the dashboard.
+1. Launch AI 額度面板 once and open **AI 來源與顯示** near the top of the dashboard.
 2. Copy or open the bridge folder shown by the app:
 
    ```text
-   %LOCALAPPDATA%\ai-quota-deck\browser-bridge
+   %LOCALAPPDATA%\ktt823-quota-deck\browser-bridge
    ```
 
 3. Open `chrome://extensions`, enable **Developer mode**, and choose **Load unpacked**.
@@ -115,7 +121,7 @@ The card normally appears within about three minutes or when the deck is brought
 
 The bridge and a matching signed-in tab must remain available for fresh readings. Background tabs are fine, but the bridge cannot update while the browser or tab is closed, the account is signed out, or the computer is asleep. The deck keeps the last reading as `cached` and requests a new one after wake or unlock.
 
-After updating AI Quota Deck, restart the browser so it reloads the bundled bridge files.
+After updating AI 額度面板, restart the browser so it reloads the bundled bridge files.
 
 ---
 
@@ -150,11 +156,12 @@ If you only need to check Gemini or Grok usage without running the desktop app, 
 
 ## Privacy
 
-AI Quota Deck has no telemetry and uploads nothing.
+AI 額度面板 has no telemetry and uploads nothing.
 
 - It uses sign-ins already stored by the supported desktop or CLI clients.
 - It never reads or uses provider refresh tokens. After a Claude `401`, it runs the official `claude update` command in the background and rereads Claude Code's access token; this command may also update Claude Code itself.
 - Antigravity is read from the IDE's local language server on `127.0.0.1` only. The deck never reads, stores, or refreshes a Google sign-in.
+- Muse is read only by running the official `muse usage --json`; the deck never opens Muse's credentials.
 - Grok Bot's Chromium-encrypted local access token is unlocked with Windows DPAPI only for the live usage request. Its refresh token is never deserialized, decrypted, used, cached, or sent anywhere by the deck.
 - The bridge can read only `gemini.google.com` and `grok.com`.
 - Only quota values, reset times, provider/account slots, and observation times reach the app. Cookies and page tokens stay in the browser.
@@ -173,8 +180,9 @@ If the same browser provider is signed in with multiple accounts, the most recen
 
 - [Changelog](./docs/CHANGELOG.md)
 - [Architecture notes](./docs/ARCHITECTURE.md)
-- [Report an issue](https://github.com/JoshuaWang2211/ai-quota-deck/issues)
-- Created by [Joshua Wang](https://www.threads.com/@joshuawang2211)
+- [Report an issue](https://github.com/ktt823/ai-quota-deck/issues)
+- Upstream: [AI Quota Deck](https://github.com/JoshuaWang2211/ai-quota-deck)
+- Original author: [Joshua Wang](https://www.threads.com/@joshuawang2211)
 
 ## License
 

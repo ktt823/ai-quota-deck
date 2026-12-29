@@ -8,6 +8,7 @@ mod codex;
 mod gemini;
 mod grok;
 mod grok_bot;
+mod muse;
 mod native_host;
 mod quota;
 mod startup;
@@ -63,6 +64,11 @@ async fn grok_quota() -> ProviderQuota {
 #[tauri::command]
 async fn grok_bot_quota() -> ProviderQuota {
     grok_bot::fetch().await
+}
+
+#[tauri::command]
+async fn muse_quota() -> ProviderQuota {
+    muse::fetch().await
 }
 
 #[tauri::command]
@@ -254,7 +260,7 @@ fn toggle_dashboard(app: &AppHandle) {
 
 #[cfg(desktop)]
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open dashboard", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "開啟主面板", true, None::<&str>)?;
     let widget_preferences = app
         .state::<widget::WidgetState>()
         .snapshot()
@@ -264,7 +270,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let show_widget = CheckMenuItem::with_id(
         app,
         "show-widget",
-        "Show widget",
+        "顯示小工具",
         true,
         widget_visible,
         None::<&str>,
@@ -272,7 +278,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let show_strip = CheckMenuItem::with_id(
         app,
         "show-strip",
-        "Show strip",
+        "顯示橫條",
         true,
         strip_visible,
         None::<&str>,
@@ -280,7 +286,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let widget_locked = CheckMenuItem::with_id(
         app,
         "widget-locked",
-        "Lock widget position",
+        "鎖定小工具位置",
         true,
         widget_preferences.locked,
         None::<&str>,
@@ -288,12 +294,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let launch_at_startup = CheckMenuItem::with_id(
         app,
         "launch-at-startup",
-        "Launch at startup",
+        "開機時自動啟動",
         true,
         startup::enabled(),
         None::<&str>,
     )?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "結束", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[
@@ -317,7 +323,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
     TrayIconBuilder::with_id("main-tray")
         .icon(app.default_window_icon().unwrap().clone())
-        .tooltip("AI Quota Deck")
+        .tooltip("AI 額度面板")
         .menu(&menu)
         // Left click toggles the dashboard, so the menu belongs on right click only.
         .show_menu_on_left_click(false)
@@ -475,6 +481,7 @@ pub fn run() {
             grok_quota,
             grok_bot_quota,
             antigravity_quota,
+            muse_quota,
             system_activity,
             bridge_dir,
             reveal_bridge_dir,

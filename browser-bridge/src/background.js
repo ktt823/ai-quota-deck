@@ -1,4 +1,4 @@
-const NATIVE_HOST = 'me.joshuawang.ai_quota_deck';
+const NATIVE_HOST = 'io.github.ktt823.ai_quota_deck';
 const QUOTA_MESSAGE = 'ai-quota-deck:quota';
 const REFRESH_MESSAGE = 'ai-quota-deck:refresh';
 const REFRESH_ALARM = 'refresh-open-provider-tabs';

@@ -23,7 +23,7 @@ const STAMP: &str = ".installed-version";
 /// different roots, and the NSIS installer lets the user change its root again.
 pub fn install_dir() -> Result<PathBuf, String> {
     dirs::data_local_dir()
-        .map(|dir| dir.join("ai-quota-deck").join("browser-bridge"))
+        .map(|dir| dir.join(crate::quota::DATA_DIR).join("browser-bridge"))
         .ok_or_else(|| "could not locate the local application data directory".to_string())
 }
 
@@ -65,9 +65,9 @@ fn sync(source: &Path, target: &Path, version: &str) -> Result<(), String> {
         return Ok(());
     }
 
-    // The NSIS bundle installs into `%LOCALAPPDATA%\ai-quota-deck`, which is the
-    // staging directory itself, so the installer has already put the files in
-    // place and each copy would be a file onto itself — Windows answers that
+    // The user can point the installer at the staging directory itself, in which
+    // case the installer has already put the files in place and each copy would
+    // be a file onto itself — Windows answers that
     // with a sharing violation. Only the stamp is still ours to write.
     if is_same_dir(source, target) {
         return fs::write(target.join(STAMP), version)
@@ -179,8 +179,8 @@ mod tests {
     fn install_dir_is_the_documented_fixed_path() {
         let dir = install_dir().unwrap();
         assert!(
-            dir.ends_with("ai-quota-deck/browser-bridge")
-                || dir.ends_with(r"ai-quota-deck\browser-bridge")
+            dir.ends_with("ktt823-quota-deck/browser-bridge")
+                || dir.ends_with(r"ktt823-quota-deck\browser-bridge")
         );
     }
 
@@ -224,9 +224,9 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
     }
 
-    /// The NSIS bundle installs to `%LOCALAPPDATA%\ai-quota-deck`, which is also
-    /// where the bridge is staged — so source and target are the same directory
-    /// and every copy is a file onto itself.
+    /// The installer lets the user pick the staging directory as the install
+    /// root — then source and target are the same directory and every copy is a
+    /// file onto itself.
     #[test]
     fn staging_onto_itself_is_not_an_error() {
         let root = temp("selfcopy");

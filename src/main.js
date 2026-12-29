@@ -1,3 +1,4 @@
+import { duration, translateLabel, translateMessage, translatePlan } from "./i18n.js";
 import {
   applyClaudeLoginStatus,
   enabledProviders,
@@ -18,7 +19,7 @@ const PROVIDERS = [
     id: "claude",
     name: "Claude",
     command: "claude_quota",
-    setup: "Run Claude Code and sign in once.",
+    setup: "執行 Claude Code 並登入一次。",
     // Claude's undocumented endpoint is more sensitive than the other sources.
     // Poll conservatively while active; the 429 cooldown itself is owned by the
     // Rust side (claude-rate-limit.json) and arrives as retry_after_seconds.
@@ -29,26 +30,34 @@ const PROVIDERS = [
     id: "codex",
     name: "Codex",
     command: "codex_quota",
-    setup: "Open the Codex app and sign in once.",
+    setup: "開啟 Codex App 並登入一次。",
   },
   {
     id: "antigravity",
     name: "Antigravity",
     command: "antigravity_quota",
-    setup: "Install Google Antigravity IDE, sign in, and keep the IDE open while the deck reads its quota.",
+    setup: "安裝 Google Antigravity IDE 並登入，查看即時額度時請保持 IDE 開啟。",
+  },
+  {
+    id: "muse",
+    name: "Muse",
+    command: "muse_quota",
+    setup: "安裝 Muse Code（1.4.13 以上）並登入一次。",
+    // Each check starts the official CLI, so ask less often than the others.
+    pollMs: 360_000,
   },
   {
     id: "gemini",
     name: "Gemini",
     command: "gemini_quota",
-    setup: "Install the optional Browser Bridge, open Gemini, then click the extension icon once.",
+    setup: "安裝選用的 Browser Bridge，開啟 Gemini，再點一次擴充功能圖示。",
     optional: true,
   },
   {
     id: "grok",
     name: "Grok",
     command: "grok_quota",
-    setup: "Install the optional Browser Bridge (recommended), or sign in with Grok Build.",
+    setup: "安裝選用的 Browser Bridge（建議），或登入 Grok Build。",
     optional: true,
   },
   {
@@ -56,7 +65,7 @@ const PROVIDERS = [
     name: "Grok Bot",
     mark: "GB",
     command: "grok_bot_quota",
-    setup: "Install the Grok Bot desktop app and sign in once.",
+    setup: "安裝 Grok Bot 桌面 App 並登入一次。",
   },
 ];
 
@@ -137,15 +146,15 @@ function applyWidgetPreferences(preferences) {
   const stripActive = widgetPreferences.visible && widgetPreferences.strip;
   widgetModeEl.setAttribute("aria-pressed", widgetActive.toString());
   stripModeEl.setAttribute("aria-pressed", stripActive.toString());
-  widgetModeEl.title = widgetActive ? "Return to dashboard" : "Show desktop widget";
-  stripModeEl.title = stripActive ? "Return to dashboard" : "Show strip";
+  widgetModeEl.title = widgetActive ? "回到主面板" : "顯示桌面小工具";
+  stripModeEl.title = stripActive ? "回到主面板" : "顯示橫條";
 }
 
 async function setDisplayMode(mode, source) {
   try {
     applyWidgetPreferences(await invoke("set_display_mode", { mode }));
   } catch (error) {
-    source.title = `Could not change display mode: ${error}`;
+    source.title = `無法切換顯示模式：${error}`;
   }
 }
 
@@ -161,39 +170,29 @@ stripModeEl.addEventListener("click", () => {
 
 // ── Formatting ──────────────────────────────────────────────────────────────
 
-function duration(seconds) {
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor((seconds % 86400) / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  if (days) return `${days}d ${hours}h`;
-  if (hours) return `${hours}h ${minutes}m`;
-  if (minutes) return `${minutes}m`;
-  return `${seconds}s`;
-}
-
 function untilReset(resetsAt) {
   if (!resetsAt) return null;
   const left = resetsAt - nowSec();
-  return left <= 0 ? "Resetting now" : `Resets in ${duration(left)}`;
+  return left <= 0 ? "重置中" : `${duration(left)}後重置`;
 }
 
 function ago(unixSeconds) {
   const past = nowSec() - unixSeconds;
-  return past < 60 ? "just now" : `${duration(past)} ago`;
+  return past < 60 ? "剛剛" : `${duration(past)}前`;
 }
 
 function updateAge(date) {
   const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
-  if (seconds < 60) return "just now";
+  if (seconds < 60) return "剛剛";
 
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60) return `${minutes} 分鐘前`;
 
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hr ago`;
+  if (hours < 24) return `${hours} 小時前`;
 
   const days = Math.floor(hours / 24);
-  return `${days} day${days === 1 ? "" : "s"} ago`;
+  return `${days} 天前`;
 }
 
 /** The provider's own severity wins where it offers one — it knows what "close
@@ -237,7 +236,7 @@ function renderWindow(window_) {
   row.style.setProperty("--fill", `${percent}%`);
 
   const head = el("div", "row-head");
-  head.append(el("span", "row-label", window_.label));
+  head.append(el("span", "row-label", translateLabel(window_.label)));
 
   const figure = el("span", "row-figure", Math.round(percent).toString());
   figure.append(el("span", "unit", `% ${usageDisplayLabel(widgetPreferences.usage_display)}`));
@@ -258,7 +257,7 @@ function renderWindow(window_) {
     const note = el("p", "row-note", reset);
     if (pace !== null && window_.percent > pace + PACE_TOLERANCE) {
       note.append(document.createTextNode(" · "));
-      note.append(el("span", "ahead", "ahead of pace"));
+      note.append(el("span", "ahead", "用得比進度快"));
     }
     row.append(note);
   }
@@ -273,40 +272,40 @@ function renderProvider(provider, quota) {
   head.append(el("h2", "provider-name", provider.name));
 
   if (quota?.status === "ok" && quota.plan) {
-    head.append(el("span", "plan", quota.plan));
+    head.append(el("span", "plan", translatePlan(quota.plan)));
   }
   if (quota?.status === "ok" && quota.stale) {
-    head.append(el("span", "badge", "cached"));
+    head.append(el("span", "badge", "快取"));
   }
   section.append(head);
 
   if (!quota) {
-    section.append(el("p", "note", "Reading…"));
+    section.append(el("p", "note", "讀取中…"));
     return section;
   }
 
   // Nothing is wrong here — the account just has no quota of this kind. Say it
   // plainly and quietly; most people who install the deck will see at least one.
   if (quota.status === "unavailable") {
-    section.append(el("p", "note quiet", quota.message));
+    section.append(el("p", "note quiet", translateMessage(quota.message)));
     return section;
   }
 
   // Another application owns this credential and must renew it. Treating this
   // as a transient error would promise retries that cannot possibly help.
   if (quota.status === "action_required") {
-    section.append(el("p", "note", quota.message));
+    section.append(el("p", "note", translateMessage(quota.message)));
     return section;
   }
 
   if (quota.status === "error") {
     // The Rust side phrases these as something to do, not as a stack trace.
-    const note = el("p", "note", quota.message);
+    const note = el("p", "note", translateMessage(quota.message));
     // A provider we are deliberately leaving alone is waiting, not broken. Say
     // which, or the card looks stuck.
     const waitMs = slot(provider.id).backoffUntil - Date.now();
     if (waitMs > 0) {
-      note.append(document.createTextNode(` Retrying in ${duration(Math.ceil(waitMs / 1000))}.`));
+      note.append(document.createTextNode(` ${duration(Math.ceil(waitMs / 1000))}後重試。`));
     }
     section.append(note);
     return section;
@@ -327,14 +326,14 @@ function renderProvider(provider, quota) {
   }
 
   if (quota.stale) {
-    const when = quota.stale.observed_at ? ago(quota.stale.observed_at) : "unknown age";
-    const note = el("p", "note stale", `From ${quota.stale.source} · ${when}`);
+    const when = quota.stale.observed_at ? ago(quota.stale.observed_at) : "時間不明";
+    const note = el("p", "note stale", `來源：${translateMessage(quota.stale.source)} · ${when}`);
     if (quota.stale.reason) {
-      note.append(document.createElement("br"), document.createTextNode(quota.stale.reason));
+      note.append(document.createElement("br"), document.createTextNode(translateMessage(quota.stale.reason)));
       const waitMs = slot(provider.id).backoffUntil - Date.now();
       if (waitMs > 0) {
         note.append(
-          document.createTextNode(` Retrying in ${duration(Math.ceil(waitMs / 1000))}.`),
+          document.createTextNode(` ${duration(Math.ceil(waitMs / 1000))}後重試。`),
         );
       }
     }
@@ -347,18 +346,18 @@ function renderProvider(provider, quota) {
 function renderEmptyState(checked, allHidden) {
   const section = el("section", "provider-empty");
   if (allHidden) {
-    section.append(el("h2", null, "All providers hidden"));
-    section.append(el("p", null, "Use AI sources above to bring a provider back."));
+    section.append(el("h2", null, "已隱藏所有服務"));
+    section.append(el("p", null, "可從上方的「AI 來源與顯示」重新開啟服務。"));
     return section;
   }
-  section.append(el("h2", null, checked ? "No providers detected" : "Checking for providers…"));
+  section.append(el("h2", null, checked ? "沒有偵測到服務" : "正在檢查服務…"));
   section.append(
     el(
       "p",
       null,
       checked
-        ? "Run Claude Code, Codex, or Antigravity IDE once, or set up the optional Browser Bridge for Gemini and Grok."
-        : "Looking for existing Claude Code, Codex, Antigravity, Gemini, and Grok sign-ins.",
+        ? "請先執行一次 Claude Code、Codex、Antigravity IDE 或 Muse Code；Gemini 與 Grok 需另外設定 Browser Bridge。"
+        : "正在尋找 Claude Code、Codex、Antigravity、Muse、Gemini 與 Grok 的登入資料。",
     ),
   );
   return section;
@@ -368,14 +367,14 @@ function renderProviderControls(missingProviders) {
   providerControlsEl.replaceChildren();
 
   const activeIds = new Set(activeProviders().map(({ id }) => id));
-  const displayName = widgetPreferences.usage_display === "remaining" ? "Remaining" : "Used";
+  const displayName = widgetPreferences.usage_display === "remaining" ? "剩餘" : "已用";
   const button = el("button", "sources-trigger");
   button.type = "button";
   button.setAttribute("aria-expanded", sourcesExpanded.toString());
   button.setAttribute("aria-controls", "source-picker");
   button.setAttribute(
     "aria-label",
-    `Choose AI sources and quota display. ${activeIds.size} of ${PROVIDERS.length} shown; values show ${displayName.toLowerCase()}.`,
+    `選擇 AI 來源與額度顯示方式。目前顯示 ${activeIds.size} / ${PROVIDERS.length} 個服務，數值為${displayName}額度。`,
   );
 
   const orbit = el("span", "source-orbit");
@@ -389,11 +388,11 @@ function renderProviderControls(missingProviders) {
 
   const copy = el("span", "sources-trigger-copy");
   copy.append(
-    el("span", "sources-trigger-label", "AI sources & display"),
+    el("span", "sources-trigger-label", "AI 來源與顯示"),
     el(
       "span",
       "sources-trigger-meta",
-      `${activeIds.size} of ${PROVIDERS.length} shown · ${displayName}`,
+      `顯示 ${activeIds.size} / ${PROVIDERS.length} · ${displayName}`,
     ),
   );
   button.append(orbit, copy, el("span", "sources-chevron"));
@@ -412,8 +411,8 @@ function renderProviderControls(missingProviders) {
   panel.id = "source-picker";
   const heading = el("div", "source-picker-head");
   heading.append(
-    el("strong", null, "Displayed providers"),
-    el("span", null, "Hidden sources are not polled."),
+    el("strong", null, "顯示的服務"),
+    el("span", null, "隱藏的服務不會被查詢。"),
   );
   panel.append(heading);
 
@@ -438,7 +437,7 @@ function renderProviderControls(missingProviders) {
     checkbox.type = "checkbox";
     checkbox.checked = visible;
     checkbox.dataset.provider = provider.id;
-    checkbox.setAttribute("aria-label", `Show ${provider.name}`);
+    checkbox.setAttribute("aria-label", `顯示 ${provider.name}`);
     checkbox.addEventListener("change", () => {
       void setProviderHidden(provider, !checkbox.checked, checkbox);
     });
@@ -458,16 +457,16 @@ function renderUsageDisplay() {
   const row = el("div", "usage-display-option");
   const copy = el("span", "usage-display-copy");
   copy.append(
-    el("strong", null, "Quota values"),
-    el("span", null, "Choose consumed or available allowance."),
+    el("strong", null, "額度數值"),
+    el("span", null, "選擇顯示已用或剩餘額度。"),
   );
 
   const choices = el("div", "usage-display-choices");
   choices.setAttribute("role", "radiogroup");
-  choices.setAttribute("aria-label", "Quota value display");
+  choices.setAttribute("aria-label", "額度數值顯示方式");
   for (const [mode, label] of [
-    ["used", "Used"],
-    ["remaining", "Remaining"],
+    ["used", "已用"],
+    ["remaining", "剩餘"],
   ]) {
     const choice = el("label", "usage-display-choice");
     const input = el("input");
@@ -495,7 +494,7 @@ async function setUsageDisplay(mode, input) {
       `[data-usage-display="${widgetPreferences.usage_display}"]`,
     );
     if (current) current.checked = true;
-    input.title = `Could not change quota display: ${error}`;
+    input.title = `無法變更額度顯示方式：${error}`;
     input.focus();
     return;
   }
@@ -504,14 +503,14 @@ async function setUsageDisplay(mode, input) {
 }
 
 function providerStatus(provider, visible) {
-  if (!visible) return "Hidden · polling paused";
+  if (!visible) return "已隱藏 · 暫停查詢";
   const quota = results[provider.id];
-  if (!quota) return "Checking connection…";
+  if (!quota) return "檢查連線中…";
   if (quota.status === "not_configured") return provider.setup;
-  if (quota.status === "error") return "Shown · retrying automatically";
-  if (quota.status === "action_required") return "Shown · needs attention";
-  if (quota.status === "unavailable") return "Shown · no quota available";
-  return "Shown on Dashboard, Widget & Strip";
+  if (quota.status === "error") return "顯示中 · 自動重試";
+  if (quota.status === "action_required") return "顯示中 · 需要處理";
+  if (quota.status === "unavailable") return "顯示中 · 沒有額度資料";
+  return "顯示於主面板、小工具與橫條";
 }
 
 async function setProviderHidden(provider, hidden, checkbox) {
@@ -519,7 +518,7 @@ async function setProviderHidden(provider, hidden, checkbox) {
     applyWidgetPreferences(await invoke("set_provider_hidden", { id: provider.id, hidden }));
   } catch (error) {
     checkbox.checked = !hidden;
-    checkbox.title = `Could not change provider visibility: ${error}`;
+    checkbox.title = `無法變更服務顯示狀態：${error}`;
     return;
   }
   render();
@@ -545,33 +544,33 @@ function renderBridgeHelp() {
     el(
       "p",
       "bridge-step",
-      "Browser Bridge: open chrome://extensions, turn on Developer mode, " +
-        "click Load unpacked and pick this folder, then click the extension icon once.",
+      "Browser Bridge：開啟 chrome://extensions，啟用「開發人員模式」，" +
+        "按「載入未封裝項目」並選擇此資料夾，再點一次擴充功能圖示。",
     ),
     el("code", "bridge-path", bridgePath),
   );
 
-  const copy = el("button", "bridge-action", "Copy path");
+  const copy = el("button", "bridge-action", "複製路徑");
   copy.type = "button";
   copy.addEventListener("click", async () => {
-    let label = "Copied";
+    let label = "已複製";
     try {
       await navigator.clipboard.writeText(bridgePath);
     } catch {
-      label = "Copy failed";
+      label = "複製失敗";
     }
     copy.textContent = label;
-    setTimeout(() => (copy.textContent = "Copy path"), 1500);
+    setTimeout(() => (copy.textContent = "複製路徑"), 1500);
   });
 
-  const open = el("button", "bridge-action", "Open folder");
+  const open = el("button", "bridge-action", "開啟資料夾");
   open.type = "button";
   open.addEventListener("click", async () => {
     try {
       await invoke("reveal_bridge_dir");
     } catch {
-      open.textContent = "Could not open";
-      setTimeout(() => (open.textContent = "Open folder"), 1500);
+      open.textContent = "無法開啟";
+      setTimeout(() => (open.textContent = "開啟資料夾"), 1500);
     }
   });
 
@@ -742,7 +741,7 @@ async function fetchProvider(provider, { userAway = false } = {}) {
 
 function updateRefreshStatus() {
   if (activeProviders().length === 0) {
-    updatedEl.textContent = "All providers hidden";
+    updatedEl.textContent = "已隱藏所有服務";
     countdownEl.textContent = "";
     return;
   }
@@ -751,34 +750,34 @@ function updateRefreshStatus() {
   const hasConfiguredProvider = configuredProviders().length > 0;
 
   if (checked && !hasConfiguredProvider) {
-    updatedEl.textContent = "Waiting for a provider";
+    updatedEl.textContent = "等待服務";
     if (inFlight) {
-      countdownEl.textContent = "Checking providers…";
+      countdownEl.textContent = "正在檢查服務…";
       return;
     }
     if (!nextRefreshAt) {
-      countdownEl.textContent = "Provider check scheduled";
+      countdownEl.textContent = "已排定檢查";
       return;
     }
     const seconds = Math.max(0, Math.ceil((nextRefreshAt - Date.now()) / 1000));
-    countdownEl.textContent = `Checking again in ${duration(seconds)}`;
+    countdownEl.textContent = `${duration(seconds)}後再次檢查`;
     return;
   }
 
   updatedEl.textContent = lastUpdatedAt
-    ? `Last updated: ${updateAge(lastUpdatedAt)}`
-    : "Last updated: —";
+    ? `上次更新：${updateAge(lastUpdatedAt)}`
+    : "上次更新：—";
 
   if (inFlight) {
-    countdownEl.textContent = "Refreshing…";
+    countdownEl.textContent = "更新中…";
     return;
   }
   if (!nextRefreshAt) {
-    countdownEl.textContent = "Refresh scheduled";
+    countdownEl.textContent = "已排定更新";
     return;
   }
   const seconds = Math.max(0, Math.ceil((nextRefreshAt - Date.now()) / 1000));
-  countdownEl.textContent = `Refresh in ${duration(seconds)}`;
+  countdownEl.textContent = `${duration(seconds)}後更新`;
 }
 
 async function refresh(providers = activeProviders(), { markUpdated = true } = {}) {
@@ -879,6 +878,7 @@ function resumeProviders() {
     ({ id }) =>
       id === "claude" ||
       id === "antigravity" ||
+      id === "muse" ||
       id === "gemini" ||
       id === "grok" ||
       id === "grok_bot",

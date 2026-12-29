@@ -1,6 +1,10 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+/// Folder under `%LOCALAPPDATA%` holding preferences, caches and the staged
+/// bridge. Distinct from upstream's `ai-quota-deck` so both can be installed.
+pub const DATA_DIR: &str = "ktt823-quota-deck";
+
 /// One quota window as the dashboard renders it.
 ///
 /// `label` always originates with the provider — either a period name it

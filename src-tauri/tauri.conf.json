@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AI Quota Deck",
-  "version": "0.3.6",
-  "identifier": "me.joshuawang.aiquotadeck",
+  "productName": "AI 額度面板",
+  "version": "0.4.0",
+  "identifier": "io.github.ktt823.aiquotadeck",
   "build": {
     "frontendDist": "../src"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "AI Quota Deck",
+        "title": "AI 額度面板",
         "width": 440,
         "height": 790,
         "resizable": true,
@@ -19,7 +19,7 @@
       },
       {
         "label": "widget",
-        "title": "AI Quota Deck Widget",
+        "title": "AI 額度面板 小工具",
         "url": "widget.html",
         "width": 244,
         "height": 164,
@@ -38,10 +38,11 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
     "windows": {
       "nsis": {
-        "installerHooks": "installer-hooks.nsh"
+        "installerHooks": "installer-hooks.nsh",
+        "languages": ["TradChinese"]
       }
     },
     "resources": {

@@ -42,7 +42,7 @@ global.chrome = {
     onStartup: { addListener(listener) { runtimeStartupListener = listener; } },
     connectNative(host) {
       nativeConnections += 1;
-      assert.equal(host, 'me.joshuawang.ai_quota_deck');
+      assert.equal(host, 'io.github.ktt823.ai_quota_deck');
       return {
         onMessage: { addListener() {} },
         onDisconnect: { addListener() {} },

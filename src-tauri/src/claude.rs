@@ -258,7 +258,7 @@ fn claude_cli_candidates() -> Vec<PathBuf> {
     candidates
 }
 
-fn claude_command(path: &std::path::Path) -> Command {
+pub(crate) fn claude_command(path: &std::path::Path) -> Command {
     let is_cmd = path
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("cmd"));
@@ -273,7 +273,7 @@ fn claude_command(path: &std::path::Path) -> Command {
 
 /// Poll `child` until it exits or `timeout` passes. Returns whether it exited;
 /// one that is still running is left for the caller to kill or disown.
-fn wait_child(child: &mut std::process::Child, timeout: Duration) -> bool {
+pub(crate) fn wait_child(child: &mut std::process::Child, timeout: Duration) -> bool {
     let started = Instant::now();
     loop {
         match child.try_wait() {
@@ -447,7 +447,7 @@ fn api_request(
 }
 
 pub(crate) fn provider_cache_dir() -> Option<PathBuf> {
-    dirs::data_local_dir().map(|dir| dir.join("ai-quota-deck").join("provider-cache"))
+    dirs::data_local_dir().map(|dir| dir.join(crate::quota::DATA_DIR).join("provider-cache"))
 }
 
 fn usage_cache_path() -> Option<PathBuf> {

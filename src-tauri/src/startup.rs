@@ -1,7 +1,7 @@
 use std::path::Path;
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const VALUE_NAME: &str = "AI Quota Deck";
+const VALUE_NAME: &str = "AI 額度面板";
 
 fn command_for(executable: &Path) -> String {
     format!("\"{}\" --hidden", executable.display())
@@ -77,18 +77,20 @@ mod tests {
     fn quotes_paths_for_the_windows_run_key() {
         assert_eq!(
             command_for(Path::new(
-                r"C:\Program Files\AI Quota Deck\ai-quota-deck.exe"
+                r"C:\Program Files\AI 額度面板\ktt823-quota-deck.exe"
             )),
-            r#""C:\Program Files\AI Quota Deck\ai-quota-deck.exe" --hidden"#
+            r#""C:\Program Files\AI 額度面板\ktt823-quota-deck.exe" --hidden"#
         );
     }
 
     #[test]
     fn only_the_hidden_flag_requests_a_background_launch() {
         assert!(background_requested(&[
-            "ai-quota-deck.exe".to_string(),
+            "ktt823-quota-deck.exe".to_string(),
             "--hidden".to_string(),
         ]));
-        assert!(!background_requested(&["ai-quota-deck.exe".to_string()]));
+        assert!(!background_requested(
+            &["ktt823-quota-deck.exe".to_string()]
+        ));
     }
 }

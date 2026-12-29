@@ -44,7 +44,7 @@ Chrome                                  Desktop
        │ connectNative                 │                              │
        ▼                               │   Claude poller ──→ HTTPS    │
 ┌────────────────────────┐   cache     │   Codex  poller ──→ HTTPS    │
-│ ai-quota-deck.exe      │───────────→ │   Grok browser → CLI fallback│
+│ ktt823-quota-deck.exe      │───────────→ │   Grok browser → CLI fallback│
 │ (native-host mode)     │             │   Antigravity → local IDE    │
 └────────────────────────┘             └──────────────────────────────┘
 ```
@@ -106,7 +106,7 @@ requests.
 Selected view, Widget lock state, Taskbar overlay opt-in, percentage display
 direction, and both sets of
 physical screen coordinates are stored in
-`%LOCALAPPDATA%\ai-quota-deck\widget.json`. The three views are Dashboard,
+`%LOCALAPPDATA%\ktt823-quota-deck\widget.json`. The three views are Dashboard,
 Widget, and Strip, stored as the existing `visible` + `strip` pair so older
 preference files keep working. Only native drags may replace those coordinates;
 moves caused by resize, sleep, DPI, monitor topology changes, or Taskbar overlay
@@ -147,13 +147,13 @@ the default top-right position even though the saved coordinates were correct.
 
 Chrome's native messaging **starts the host process itself**; an extension
 cannot connect to an already-running application. Chrome therefore launches a
-second process, but it reuses `ai-quota-deck.exe`: when the first argument is an
+second process, but it reuses `ktt823-quota-deck.exe`: when the first argument is an
 allowed `chrome-extension://.../` origin, the binary enters native-host mode
 instead of starting Tauri. This avoids packaging and updating a second exe.
 
 The host reads Chrome's 32-bit native-endian length-prefixed JSON from stdin,
 validates that the origin may write that provider, and stores quota-only JSON
-under `%LOCALAPPDATA%\ai-quota-deck\browser-cache`. The tray process reads a
+under `%LOCALAPPDATA%\ktt823-quota-deck\browser-cache`. The tray process reads a
 fresh cache entry on its normal poll. A file cache was chosen over a named pipe
 because it works whether the tray app or browser starts first, survives service
 worker suspension, and contains no credential.
@@ -203,7 +203,7 @@ in the `ok` visual state. An integer `Retry-After` is kept in full (up to a
 24-hour corrupt-value guard) and receives a five-second boundary buffer.
 Without a usable header, repeated 429s back off for 6, 12, 24, 48, then 60
 minutes. A quota-only
-`%LOCALAPPDATA%\ai-quota-deck\provider-cache\claude-rate-limit.json` stores the
+`%LOCALAPPDATA%\ktt823-quota-deck\provider-cache\claude-rate-limit.json` stores the
 absolute deadline, failure count, last real attempt, policy version, and
 credential-file generation. The Rust backend serializes Claude fetches and
 rechecks both the cooldown and six-minute request floor after taking the lock,
@@ -611,7 +611,7 @@ preserve it. Cookies and the WIZ token never cross Native Messaging.
 The companion's service worker is the only code allowed to call
 `chrome.runtime.connectNative`. It validates provider, origin, and main frame
 before forwarding quota-only JSON. One manifest public key fixes the unpacked
-extension ID at `alckoeangnmpomfnafaajjbpniomhnke`, so the native-host allowlist
+extension ID at `jlblffcabkbddjebkhmfjkocajchabic`, so the native-host allowlist
 is stable across Chromium profiles. The optional `nativeMessaging` permission
 is requested only from a toolbar click. The non-warning `idle` permission exposes
 only `active` / `idle` / `locked`; the bridge uses the transition back to active
@@ -775,7 +775,7 @@ before the summary call existed; the deck does not use it.
 
 The CSRF token is the credential, and it does not exist while the IDE is
 closed. The deck's own quota-only snapshot,
-`%LOCALAPPDATA%\ai-quota-deck\provider-cache\antigravity.json`, decides what a
+`%LOCALAPPDATA%\ktt823-quota-deck\provider-cache\antigravity.json`, decides what a
 missing process means, exactly as the browser cache does for Gemini (§6):
 
 | Situation | Card |
@@ -836,12 +836,31 @@ only row. Pooled enterprise allowances and zero included limits are
 `unavailable`, because neither yields a meaningful individual percentage.
 
 Only the normalized plan, percent, reset, and observation time enter
-`%LOCALAPPDATA%\ai-quota-deck\provider-cache\grok-bot.json`. The snapshot expires
+`%LOCALAPPDATA%\ktt823-quota-deck\provider-cache\grok-bot.json`. The snapshot expires
 after 24 hours or at its reset, whichever comes first. An expired or rejected
 access token is `action_required`: open Grok Bot so its own account machinery can
 renew it. AI Quota Deck never spends the refresh token.
 
 ---
+
+### Muse: the official CLI is the only source
+
+`muse usage --json` (Muse Code 1.4.13+) reports the subscription allowance with
+no model call, so the deck runs that and never opens Muse's credential store.
+Schema v1 carries `usedPercent`, `resetsAtMs` and an `asOfMs` observation time;
+any other schema version is refused rather than guessed at.
+
+- Older builds can take an unknown word as a prompt, which would spend quota.
+  `--help` must list a `usage` command before it is ever run; the answer is
+  remembered per executable and modification time.
+- The server withholds figures between session windows
+  (`server_sent_no_usage`). The last reading is shown as cached for up to 24
+  hours, minus any window that has since reset.
+- The muse.ai personal-agent plans are a separate allowance and not covered.
+
+The command's own output may name the account, so it is classified, never shown.
+The schema was taken from CodexBar's MIT-licensed tests, not measured on a live
+account here.
 
 ## 8. Window periods are slots, not fixed durations
 
@@ -1007,7 +1026,7 @@ starts by testing that first gate.
 **Production shape.** `bundle.resources` ships `browser-bridge/` inside the
 installer; on startup the app builds a complete sibling staging directory and
 then swaps it atomically into
-`%LOCALAPPDATA%\ai-quota-deck\browser-bridge`, keyed by an `.installed-version`
+`%LOCALAPPDATA%\ktt823-quota-deck\browser-bridge`, keyed by an `.installed-version`
 stamp, and exposes that path through the `bridge_dir` command so the setup panel
 can offer **Copy path** and **Open folder**. A fixed staging path is required
 because `targets: "all"` produces both MSI and NSIS bundles with different
@@ -1113,7 +1132,7 @@ one dead card, never an empty dashboard.
 6. **A browser-backed card never populates** → verify the registry key
    under `NativeMessagingHosts`, that the manifest's `allowed_origins` matches
    the installed extension ID, and that its path is the current
-   `ai-quota-deck.exe`. Feeding a length-prefixed JSON frame to native-host mode
+   `ktt823-quota-deck.exe`. Feeding a length-prefixed JSON frame to native-host mode
    isolates host/cache faults from extension faults.
 7. **Gemini alone is frozen** → expected with no loaded `gemini.google.com` tab
    (§6). After waking or unlocking, allow one three-minute cycle. If the age still

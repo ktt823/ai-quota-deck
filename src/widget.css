@@ -10,7 +10,7 @@
   --ok: #27ae60;
   --warning: #d88700;
   --critical: #e74c3c;
-  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", system-ui, sans-serif;
 }
 
 :root[data-theme="dark"] {

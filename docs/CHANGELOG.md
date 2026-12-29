@@ -1,6 +1,15 @@
-# 📜 Changelog – AI Quota Deck
+# 📜 Changelog – AI 額度面板
 
-All notable changes to AI Quota Deck are documented here.
+Entries up to v0.3.6 are upstream AI Quota Deck by Joshua Wang; later ones belong to this fork.
+
+---
+
+## v0.4.0 - 2026-12-29
+
+- 介面、系統匣選單、錯誤訊息與安裝程式改為繁體中文。
+- 新增 Muse：透過官方 Muse Code CLI 的 `muse usage --json` 顯示 5 小時與每週額度。
+- 改名為「AI 額度面板」，並使用獨立的 App 識別碼、執行檔名稱、資料夾、開機啟動項目、瀏覽器通訊主機與擴充功能 ID，可與原版同時安裝。原版的設定不會自動帶入。
+- 安裝檔只產生 NSIS（`-setup.exe`），不再產生 MSI。
 
 ---
 

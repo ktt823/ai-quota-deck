@@ -1,4 +1,4 @@
-# AI Quota Deck Browser Bridge
+# AI 額度面板 Browser Bridge
 
 Advanced companion Chromium extension for the browser-only Gemini and Grok quota
 sources. Claude and Codex work without it. Gemini requires the bridge; Grok uses
@@ -9,11 +9,11 @@ Its Gemini MAIN-world token relay is privately scoped so it can coexist with
 Gemini Usage Monitor on the same page.
 
 This directory is what ships. It is bundled into the installer and staged to
-`%LOCALAPPDATA%\ai-quota-deck\browser-bridge` on app startup; users load that
+`%LOCALAPPDATA%\ktt823-quota-deck\browser-bridge` on app startup; users load that
 copy, not this one. The existing Chrome Web Store extensions remain unchanged.
 See the root `README.md` for the user-facing setup steps.
 
-Extension ID: `alckoeangnmpomfnafaajjbpniomhnke`. The manifest contains a public
+Extension ID: `jlblffcabkbddjebkhmfjkocajchabic`. The manifest contains a public
 key so the unpacked ID stays stable across Chromium profiles.
 
 For development, load this directory directly from `chrome://extensions`, then

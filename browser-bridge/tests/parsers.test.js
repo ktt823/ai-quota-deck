@@ -12,7 +12,7 @@ function extensionId(publicKey) {
     .join('');
 }
 
-assert.equal(extensionId(manifest.key), 'alckoeangnmpomfnafaajjbpniomhnke');
+assert.equal(extensionId(manifest.key), 'jlblffcabkbddjebkhmfjkocajchabic');
 
 const inner = [2, [
   [1200, 0.5, 1, [[1800018000, 0]]],

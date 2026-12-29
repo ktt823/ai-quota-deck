@@ -2,6 +2,7 @@ export const WIDGET_PROVIDERS = [
   { id: "claude", name: "Claude", stripName: "CL" },
   { id: "codex", name: "Codex", stripName: "CO" },
   { id: "antigravity", name: "Antigravity", stripName: "AG" },
+  { id: "muse", name: "Muse", stripName: "MU" },
   { id: "gemini", name: "Gemini", stripName: "GE" },
   { id: "grok", name: "Grok", stripName: "GR" },
   { id: "grok_bot", name: "Grok Bot", stripName: "GB" },
@@ -67,5 +68,5 @@ export function displayedPercent(usedPercent, mode = "used") {
 }
 
 export function usageDisplayLabel(mode = "used") {
-  return mode === "remaining" ? "left" : "used";
+  return mode === "remaining" ? "剩餘" : "已用";
 }

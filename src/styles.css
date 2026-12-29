@@ -31,7 +31,7 @@
   --crit: #e74c3c;
   --pace-ahead: #7a4d00;
 
-  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", system-ui, sans-serif;
 }
 
 :root[data-theme="dark"] {
@@ -406,6 +406,7 @@ body {
 [data-source="claude"] { --source-color: #d97757; }
 [data-source="codex"] { --source-color: #10a37f; }
 [data-source="antigravity"] { --source-color: #7c67e8; }
+[data-source="muse"] { --source-color: #0a9bb5; }
 [data-source="gemini"] { --source-color: #4285f4; }
 [data-source="grok"] { --source-color: #536471; }
 [data-source="grok_bot"] { --source-color: #e94b8a; }

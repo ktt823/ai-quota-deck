@@ -133,7 +133,7 @@ test("widget keeps both Antigravity weekly pools and drops the five-hour ones", 
 test("strip shortens provider titles and widget keeps the full name", () => {
   assert.deepEqual(
     WIDGET_PROVIDERS.map((provider) => compactProviderName(provider, true)),
-    ["CL", "CO", "AG", "GE", "GR", "GB"],
+    ["CL", "CO", "AG", "MU", "GE", "GR", "GB"],
   );
   assert.equal(compactProviderName(WIDGET_PROVIDERS[0], false), "Claude");
 });
@@ -152,8 +152,8 @@ test("usage display can show consumed or remaining allowance", () => {
   assert.equal(displayedPercent(40, "remaining"), 60);
   assert.equal(displayedPercent(-5, "remaining"), 100);
   assert.equal(displayedPercent(105, "remaining"), 0);
-  assert.equal(usageDisplayLabel("used"), "used");
-  assert.equal(usageDisplayLabel("remaining"), "left");
+  assert.equal(usageDisplayLabel("used"), "已用");
+  assert.equal(usageDisplayLabel("remaining"), "剩餘");
 });
 
 test("last-updated uses observations, never failed attempt time", () => {

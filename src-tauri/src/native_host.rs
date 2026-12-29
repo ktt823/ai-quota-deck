@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const HOST_NAME: &str = "me.joshuawang.ai_quota_deck";
-pub const BRIDGE_ORIGIN: &str = "chrome-extension://alckoeangnmpomfnafaajjbpniomhnke/";
+pub const HOST_NAME: &str = "io.github.ktt823.ai_quota_deck";
+pub const BRIDGE_ORIGIN: &str = "chrome-extension://jlblffcabkbddjebkhmfjkocajchabic/";
 pub const GROK_ORIGIN: &str = "chrome-extension://bmpboaihdkpkjehbceegdmndkonlpdge/";
 pub const GEMINI_ORIGIN: &str = "chrome-extension://cdepnbhodggenlkdeelnocfckdendhad/";
 #[cfg(debug_assertions)]
@@ -61,7 +61,7 @@ fn allowed_origins() -> Vec<&'static str> {
 
 fn cache_dir() -> Result<PathBuf, String> {
     dirs::data_local_dir()
-        .map(|dir| dir.join("ai-quota-deck").join("browser-cache"))
+        .map(|dir| dir.join(crate::quota::DATA_DIR).join("browser-cache"))
         .ok_or_else(|| "could not locate the local application data directory".to_string())
 }
 
@@ -254,7 +254,7 @@ pub fn register() -> Result<PathBuf, String> {
     let manifest_path = directory.join(format!("{HOST_NAME}.json"));
     let manifest = serde_json::json!({
         "name": HOST_NAME,
-        "description": "AI Quota Deck browser quota bridge",
+        "description": "AI 額度面板 browser quota bridge",
         "path": executable,
         "type": "stdio",
         "allowed_origins": allowed_origins()
