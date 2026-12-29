@@ -1,0 +1,103 @@
+name: 編譯 Windows 安裝檔
+
+# 推送任何分支：跑測試並編譯，安裝檔放在該次執行的 Artifacts。
+# 推送 v0.4.0 這類標籤：另外建立 Release 並附上安裝檔。
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    paths-ignore: ["**/*.md", "assets/**"]
+  pull_request:
+    paths-ignore: ["**/*.md", "assets/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+jobs:
+  test:
+    name: 測試
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: 前端與擴充功能測試
+        shell: bash
+        run: node --test tests/*.test.js browser-bridge/tests/*.test.js
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+      - name: Rust 測試
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+  build:
+    name: 編譯
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: 確認標籤與程式版本一致
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::標籤 $GITHUB_REF_NAME 與程式版本 v$version 不一致"
+            exit 1
+          fi
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm run tauri -- build -- --locked
+      # GitHub 會改掉 Release 檔名中的中文，所以先換成英文檔名。
+      - name: 整理安裝檔
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          mkdir dist
+          cp src-tauri/target/release/bundle/nsis/*_"$version"_x64-setup.exe \
+            "dist/ai-quota-panel_${version}_x64-setup.exe"
+          (cd dist && sha256sum ./*.exe | tee SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: 發行
+    if: github.ref_type == 'tag'
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-installer
+          path: dist
+      - name: 建立 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --repo "$GITHUB_REPOSITORY" --verify-tag
+          --title "AI 額度面板 $GITHUB_REF_NAME" --generate-notes
