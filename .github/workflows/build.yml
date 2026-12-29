@@ -94,10 +94,15 @@ jobs:
         with:
           name: windows-installer
           path: dist
-      - name: 建立 Release
+      # 從 GitHub 網頁建立標籤時 Release 已經存在，這時只補上安裝檔。
+      - name: 發行安裝檔
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release create "$GITHUB_REF_NAME" dist/*
-          --repo "$GITHUB_REPOSITORY" --verify-tag
-          --title "AI 額度面板 $GITHUB_REF_NAME" --generate-notes
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+              --title "AI 額度面板 $GITHUB_REF_NAME" --generate-notes
+          fi
