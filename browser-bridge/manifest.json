@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AI 額度面板 Browser Bridge",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "把本機的 Claude、Gemini 與 Grok 額度快照傳給「AI 額度面板」。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA68VH3Q6Fjzi1hO7roQJVGE3x48U8wJoNfezURfXR+y3o9wnTy5tgO69bvZYvuBBfYHa3vj0N43tcQRgyhLg9p2N/X0WvUqdEWjZdHxUZPQkahqt5pM4xqnvPxmiLocDNtiBANLvcJU6YM8k/WgonFywErC4La5AxJR09Ij1cf87OAzhV1cfhju6yt9z1ayiJKT/yp2UfeGIMY3EmhOZwL6zWEEa+1wMg5+x71X4ji91SHkm1d0bzmfnqBsvL1x6K7c5JiEPh3rTsqQYNzjdYYHWR36IntKyx9ny0NiCIqTp20Ji80auUlWRteOzsR3F9iHKuwkbQ9jCvcpWTctqBRwIDAQAB",
   "permissions": [

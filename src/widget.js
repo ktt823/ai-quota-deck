@@ -4,6 +4,7 @@ import {
   compactProviderName,
   compactWindowLabel,
   displayedPercent,
+  hoverWindows,
   needsBrowserTab,
   quotaTone,
   sessionResetTime,
@@ -65,10 +66,7 @@ function staleDetails(providerId, quota) {
   return details.join(" · ");
 }
 
-function renderMetric(window_) {
-  const ahead = aheadOfPace(window_, nowSec());
-  const tone = quotaTone(window_.percent, window_.severity);
-  const metric = el("span", `widget-metric ${tone === "ok" && ahead ? "warning" : tone}`);
+function describe(window_) {
   const percent = displayedPercent(window_.percent, preferences.usage_display);
   const displayLabel = usageDisplayLabel(preferences.usage_display);
   const reset = window_.resets_at
@@ -76,8 +74,16 @@ function renderMetric(window_) {
       ? ` · ${duration(window_.resets_at - nowSec())}後重置`
       : " · 重置中"
     : "";
-  const pace = ahead ? " · 用得比進度快" : "";
-  metric.title = `${translateLabel(window_.label)}：${displayLabel} ${Math.round(percent)}%${reset}${pace}`;
+  const pace = aheadOfPace(window_, nowSec()) ? " · 用得比進度快" : "";
+  return `${translateLabel(window_.label)}：${displayLabel} ${Math.round(percent)}%${reset}${pace}`;
+}
+
+function renderMetric(window_) {
+  const ahead = aheadOfPace(window_, nowSec());
+  const tone = quotaTone(window_.percent, window_.severity);
+  const metric = el("span", `widget-metric ${tone === "ok" && ahead ? "warning" : tone}`);
+  const percent = displayedPercent(window_.percent, preferences.usage_display);
+  metric.title = describe(window_);
   metric.append(
     el("span", "metric-period", translateLabel(compactWindowLabel(window_))),
     el("span", "metric-value", `${Math.round(percent)}%`),
@@ -143,6 +149,13 @@ function renderProvider(provider, quota) {
     }
   }
   row.append(metrics);
+
+  // One tooltip for the whole row, wherever the pointer is.
+  const hover = quota?.status === "ok" ? hoverWindows(provider.id, quota.windows) : [];
+  if (hover.length) {
+    row.querySelectorAll("[title]").forEach((node) => node.removeAttribute("title"));
+    row.title = [...hover.map(describe), stale].filter(Boolean).join("\n");
+  }
   return row;
 }
 

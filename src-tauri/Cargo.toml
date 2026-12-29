@@ -1,6 +1,6 @@
 [package]
 name = "ktt823-quota-deck"
-version = "0.5.2"
+version = "0.5.3"
 description = "Windows tray dashboard for Claude, Codex, Antigravity, Muse, Gemini, Grok, and Grok Bot subscription quota."
 authors = ["Joshua Wang", "ktt823"]
 license = "MIT"

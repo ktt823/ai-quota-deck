@@ -92,9 +92,19 @@ export function compactWindowLabel(window_) {
   return window_.label.length > 8 ? `${window_.label.slice(0, 7)}…` : window_.label;
 }
 
+const isGeminiPool = (window_) => /·\s*Gemini$/.test(window_.label);
+
+// Antigravity has two pools. The Gemini one is shown like any other provider;
+// the rest is what its row reveals on hover.
+export function hoverWindows(providerId, windows = []) {
+  if (providerId !== "antigravity" || !windows.some(isGeminiPool)) return [];
+  return windows.filter((window_) => !isGeminiPool(window_)).sort(shorterFirst);
+}
+
+const shorterFirst = (a, b) => (a.window_seconds ?? 0) - (b.window_seconds ?? 0);
+
 // Grok shows its single seven-day pool; Grok Bot already reports one weekly
-// pool. Antigravity shows the weekly bucket of each of its two pools. The
-// five-hour buckets stay on the dashboard.
+// pool.
 export function widgetWindows(providerId, windows = []) {
   if (providerId === "grok") {
     const weekly = windows.filter(isSevenDayWindow);
@@ -104,7 +114,12 @@ export function widgetWindows(providerId, windows = []) {
     const weekly = windows.filter(isSevenDayWindow);
     return weekly.length ? weekly.slice(0, 1) : windows.slice(0, 1);
   }
-  if (providerId === "antigravity") return windows.filter(isSevenDayWindow);
+  if (providerId === "antigravity") {
+    const gemini = windows.filter(isGeminiPool).sort(shorterFirst);
+    return gemini.length
+      ? gemini.map((window_) => ({ ...window_, label: window_.label.split("·")[0].trim() }))
+      : windows.filter(isSevenDayWindow);
+  }
   return windows;
 }
 

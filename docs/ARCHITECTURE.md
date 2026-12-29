@@ -842,9 +842,9 @@ the deck's ordinary three-minute cycle is enough. There is no idle gating and no
 request floor — nothing here reaches Google. A free plan is documented as
 weekly-only, so fewer rows is normal, not `unavailable`.
 
-Widget and Strip show the two weekly buckets only, for the same reason Grok
-shows only its seven-day window: that is the one that locks an account out for
-days, and four metrics per row would not fit. The Strip abbreviation is `AG`.
+Widget and Strip show the Gemini pool's five-hour and weekly buckets, like every
+other provider; four metrics per row would not fit, so the Claude + GPT pool
+appears in the row's tooltip. The Strip abbreviation is `AG`.
 
 ### Desktop app: the official CLI
 

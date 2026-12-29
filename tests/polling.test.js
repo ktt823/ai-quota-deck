@@ -18,6 +18,7 @@ import {
   compactProviderName,
   compactWindowLabel,
   displayedPercent,
+  hoverWindows,
   needsBrowserTab,
   quotaTone,
   sessionResetTime,
@@ -122,16 +123,22 @@ test("widget prefers Grok's seven-day pool and falls back to real windows", () =
   assert.deepEqual(widgetWindows("grok_bot", [windows[0]]), [windows[0]]);
 });
 
-test("widget keeps both Antigravity weekly pools and drops the five-hour ones", () => {
+test("Antigravity shows its Gemini pool and keeps the other for hover", () => {
   const windows = [
-    { label: "Weekly · Gemini", window_seconds: 604_800 },
-    { label: "Session (5h) · Gemini", window_seconds: 18_000 },
-    { label: "Weekly · Claude+GPT", window_seconds: 604_800 },
-    { label: "Session (5h) · Claude+GPT", window_seconds: 18_000 },
+    { label: "Weekly · Gemini", window_seconds: 604_800, percent: 18 },
+    { label: "Session (5h) · Gemini", window_seconds: 18_000, percent: 3 },
+    { label: "Weekly · Claude+GPT", window_seconds: 604_800, percent: 16 },
+    { label: "Session (5h) · Claude+GPT", window_seconds: 18_000, percent: 33 },
   ];
-  assert.deepEqual(widgetWindows("antigravity", windows), [windows[0], windows[2]]);
-  assert.equal(compactWindowLabel(windows[0]), "Gemini");
-  assert.equal(compactWindowLabel(windows[2]), "Claude+GPT");
+  const shown = widgetWindows("antigravity", windows);
+  assert.deepEqual(shown.map(compactWindowLabel), ["5h", "7d"]);
+  assert.deepEqual(shown.map(({ percent }) => percent), [3, 18]);
+  assert.deepEqual(hoverWindows("antigravity", windows), [windows[3], windows[2]]);
+  assert.deepEqual(hoverWindows("claude", windows), []);
+
+  // Without a Gemini pool nothing is hidden behind the hover.
+  assert.deepEqual(widgetWindows("antigravity", windows.slice(2)), [windows[2]]);
+  assert.deepEqual(hoverWindows("antigravity", windows.slice(2)), []);
 });
 
 test("strip shortens provider titles and widget keeps the full name", () => {
