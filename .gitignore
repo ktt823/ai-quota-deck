@@ -38,3 +38,5 @@ Thumbs.db
 *.credentials.json
 auth.json
 *-response.json
+
+__pycache__/
