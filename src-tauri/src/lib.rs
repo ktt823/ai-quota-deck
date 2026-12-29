@@ -15,6 +15,7 @@ mod quota;
 mod startup;
 #[cfg(target_os = "windows")]
 mod taskbar_overlay;
+mod update;
 mod widget;
 
 use quota::ProviderQuota;
@@ -97,6 +98,46 @@ fn bridge_dir() -> Result<String, String> {
 #[tauri::command]
 fn reveal_bridge_dir() -> Result<(), String> {
     bridge::reveal()
+}
+
+#[tauri::command]
+async fn check_update() -> Result<Option<String>, String> {
+    update::check().await
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    let mode = app.state::<widget::WidgetState>().snapshot()?.mode();
+    update::install(app, mode != widget::DisplayMode::Dashboard).await
+}
+
+/// Opens the page the Browser Bridge reads a provider from. The address is
+/// looked up here, so the WebView can never ask for an arbitrary one.
+#[tauri::command]
+fn open_provider_page(id: String) -> Result<(), String> {
+    let url = match id.as_str() {
+        "claude" => "https://claude.ai/",
+        "gemini" => "https://gemini.google.com/",
+        _ => return Err(format!("{id} has no browser page")),
+    };
+    tauri_plugin_opener::open_url(url, chrome()).map_err(|error| error.to_string())
+}
+
+/// The bridge normally lives in Chrome, which need not be the default browser.
+/// `None` means Chrome is not installed: use the default browser then.
+#[cfg(windows)]
+fn chrome() -> Option<&'static str> {
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    const APP_PATH: &str = r"Software\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe";
+    [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE]
+        .into_iter()
+        .any(|root| winreg::RegKey::predef(root).open_subkey(APP_PATH).is_ok())
+        .then_some("chrome.exe")
+}
+
+#[cfg(not(windows))]
+fn chrome() -> Option<&'static str> {
+    None
 }
 
 #[tauri::command]
@@ -486,6 +527,9 @@ pub fn run() {
             system_activity,
             bridge_dir,
             reveal_bridge_dir,
+            open_provider_page,
+            check_update,
+            install_update,
             widget_preferences,
             set_display_mode,
             hide_companion,

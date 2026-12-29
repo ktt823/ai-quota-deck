@@ -843,6 +843,17 @@ Widget and Strip show the two weekly buckets only, for the same reason Grok
 shows only its seven-day window: that is the one that locks an account out for
 days, and four metrics per row would not fit. The Strip abbreviation is `AG`.
 
+### Desktop app: the official CLI
+
+The Antigravity desktop app starts `language_server.exe` without a
+`--csrf_token`, so there is nothing to discover. When no IDE server is running,
+the deck runs `agy login --status` and, if that exits 0, `agy usage --json`.
+Both belong to Google's CLI, which owns the sign-in; the deck reads neither its
+credential nor the account name it prints. The status check comes first because
+a signed-out `agy usage` can open a login page. The two "No process" rows above
+apply only when `agy` is not installed. Each check starts a process, so the
+provider is polled every six minutes.
+
 ### Why not read the quota with the IDE closed
 
 Every tool that does so spends a Google refresh token — lifted from the IDE's

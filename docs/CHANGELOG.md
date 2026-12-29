@@ -4,6 +4,17 @@ Entries up to v0.3.6 are upstream AI Quota Deck by Joshua Wang; later ones belon
 
 ---
 
+## v0.5.1 - 2026-12-29
+
+- 小工具與橫條：Claude 或 Gemini 太久沒收到瀏覽器資料時，名稱會變成橘色並閃爍，點一下就用 Chrome 開啟該網頁（沒有 Chrome 時用預設瀏覽器），收到資料後自動恢復。
+- 小工具與橫條：5 小時額度旁顯示重置時間；用得比進度快時，百分比改為橘黃色。
+- 橫條的英文縮寫改為各服務的標誌。
+- 一鍵更新：GitHub 有新版時，主面板左下角與小工具會出現更新按鈕，按一下就自動下載、核對、安裝並重新啟動。
+- 支援 Antigravity 桌面版：沒有執行 IDE 時，改用官方指令 `agy usage --json` 讀取額度。
+- 修正：用過 Browser Bridge 後，若 Claude Code CLI 沒有登入，分頁關閉時會顯示最後一次的數字，不再要求登入 CLI。
+
+---
+
 ## v0.5.0 - 2026-12-29
 
 - Claude 可以不登入 Claude Code CLI：Browser Bridge 會從已登入的 claude.ai 分頁讀取額度。有近期的網頁資料時不會查詢 Claude Code。

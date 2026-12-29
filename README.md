@@ -38,7 +38,7 @@ The dashboard includes reset times, pace indicators, plan badges, and cached-dat
 |---|---|---|
 | **Claude** | 5-hour, weekly, and model-specific limits when available | Open claude.ai (needs the [Browser Bridge](#advanced-claude-web-gemini-and-grok)), or sign in to Claude Code |
 | **Codex** | Monthly (Free) or weekly (Plus), depending on the account | Sign in to Codex Desktop |
-| **Antigravity** | Weekly and 5-hour limits for the Gemini pool and the Claude + GPT pool | Keep Antigravity IDE open |
+| **Antigravity** | Weekly and 5-hour limits for the Gemini pool and the Claude + GPT pool | Install the Antigravity CLI (`agy`) and sign in, or keep Antigravity IDE open |
 | **Muse** | 5-hour and weekly (Muse Code subscription only) | Install Muse Code 1.4.13+ and sign in |
 | **Gemini** | 5-hour and weekly | [Advanced Browser Bridge setup](#advanced-claude-web-gemini-and-grok) |
 | **Grok** | Weekly and product breakdown; free query limits when applicable | Browser Bridge, or Grok Build fallback |
@@ -79,7 +79,9 @@ In Strip view, click the pin-shaped taskbar button, then drag the Strip to any f
 
 A claude.ai reading less than 15 minutes old is used as is, without querying Claude Code; otherwise Claude Code is asked. If the two are signed in to different accounts, the card shows whichever was used.
 
-**Antigravity:** sign in to Antigravity IDE once and keep it open while you want live numbers. The deck reads the IDE's local language server on `127.0.0.1`; while the IDE is closed the last reading stays visible as `cached` for up to 24 hours, then the card asks you to open the IDE.
+**Antigravity desktop app:** install the Antigravity CLI and run `agy login` once. The deck runs the official `agy usage --json`; the app does not need to be open.
+
+**Antigravity IDE:** sign in to Antigravity IDE once and keep it open while you want live numbers. The deck reads the IDE's local language server on `127.0.0.1`; while the IDE is closed the last reading stays visible as `cached` for up to 24 hours, then the card asks you to open the IDE.
 
 **Grok Bot:** install the [Grok Bot desktop app](https://docs.x.ai/grok-bot/get-started) and sign in once. Its weekly allowance is separate from Grok/SuperGrok usage. The deck reuses only Grok Bot's short-lived access token and asks you to reopen the app when that token expires.
 
@@ -164,11 +166,11 @@ If you only need to check Gemini or Grok usage without running the desktop app, 
 
 ## Privacy
 
-AI 額度面板 has no telemetry and uploads nothing.
+AI 額度面板 has no telemetry and uploads nothing. At startup and every six hours it asks GitHub for the latest release; an update is installed only when you press the button.
 
 - It uses sign-ins already stored by the supported desktop or CLI clients.
 - It never reads or uses provider refresh tokens. After a Claude `401`, it runs the official `claude update` command in the background and rereads Claude Code's access token; this command may also update Claude Code itself.
-- Antigravity is read from the IDE's local language server on `127.0.0.1` only. The deck never reads, stores, or refreshes a Google sign-in.
+- Antigravity is read from the IDE's local language server on `127.0.0.1`, or by running the official `agy usage --json`. The deck never reads, stores, or refreshes a Google sign-in.
 - Muse is read only by running the official `muse usage --json`; the deck never opens Muse's credentials.
 - Grok Bot's Chromium-encrypted local access token is unlocked with Windows DPAPI only for the live usage request. Its refresh token is never deserialized, decrypted, used, cached, or sent anywhere by the deck.
 - The bridge can read only `claude.ai`, `gemini.google.com` and `grok.com`.

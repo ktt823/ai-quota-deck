@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 
 import {
@@ -13,10 +14,13 @@ import {
   settleProviders,
 } from "../src/polling.js";
 import {
+  aheadOfPace,
   compactProviderName,
   compactWindowLabel,
   displayedPercent,
+  needsBrowserTab,
   quotaTone,
+  sessionResetTime,
   usageDisplayLabel,
   visibleProviders,
   WIDGET_PROVIDERS,
@@ -227,4 +231,55 @@ test("widget hides unticked and unconfigured providers but keeps broken ones", (
     "grok",
   ]);
   assert.deepEqual(visibleProviders(WIDGET_PROVIDERS, {}, []), []);
+});
+
+test("only a missing browser tab turns a widget name into a link", () => {
+  const now = 1_798_535_000;
+  const stale = (source, minutes = 20) => ({
+    status: "ok",
+    stale: { source, observed_at: now - minutes * 60 },
+  });
+  const asks = (message) => ({ status: "action_required", message });
+  assert.equal(needsBrowserTab("claude", stale("Claude browser extension"), now), true);
+  assert.equal(needsBrowserTab("gemini", stale("Gemini browser extension"), now), true);
+  assert.equal(needsBrowserTab("gemini", stale("Gemini browser extension", 6), now), false);
+  assert.equal(needsBrowserTab("claude", stale("Claude Code"), now), false);
+  assert.equal(needsBrowserTab("claude", asks("Claude Code CLI sign-in needs attention."), now), false);
+  assert.equal(needsBrowserTab("claude", { status: "ok", stale: null }, now), false);
+  assert.equal(needsBrowserTab("codex", stale("Claude browser extension"), now), false);
+  assert.equal(needsBrowserTab("claude", undefined, now), false);
+});
+
+test("a window is ahead of pace only beyond the tolerance", () => {
+  const now = 1_798_535_000;
+  const halfway = { window_seconds: 18_000, resets_at: now + 9_000 };
+  assert.equal(aheadOfPace({ ...halfway, percent: 54 }, now), false);
+  assert.equal(aheadOfPace({ ...halfway, percent: 55 }, now), true);
+  assert.equal(aheadOfPace({ percent: 99, window_seconds: 18_000, resets_at: null }, now), false);
+});
+
+test("the widget shows a reset time only for a five-hour window in use", () => {
+  const now = 1_798_535_000;
+  const session = { label: "Session (5h)", window_seconds: 18_000, resets_at: now + 600, percent: 5 };
+  assert.match(sessionResetTime(session, now), /^\d\d:\d\d$/);
+  assert.equal(sessionResetTime({ ...session, percent: 0 }, now), null);
+  assert.equal(sessionResetTime({ ...session, resets_at: now - 1 }, now), null);
+  assert.equal(sessionResetTime({ ...session, label: "Weekly", window_seconds: 604_800 }, now), null);
+});
+
+test("every provider logo is a bundled file", () => {
+  for (const { logo } of WIDGET_PROVIDERS.filter((provider) => provider.logo)) {
+    assert.ok(fs.existsSync(new URL(`../src/${logo}`, import.meta.url)), logo);
+  }
+});
+
+test("the missing-tab wording matches what the backend sends", () => {
+  const read = (path) => fs.readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const model = read("src/widget-model.js");
+  const wording = [...model.matchAll(/(?:source|message): "([^"]+)"/g)].map(([, text]) => text);
+  assert.equal(wording.length, 4);
+  const backend = ["claude", "claude_web", "gemini"]
+    .map((name) => read(`src-tauri/src/${name}.rs`))
+    .join("");
+  for (const text of wording) assert.ok(backend.includes(`"${text}"`), text);
 });

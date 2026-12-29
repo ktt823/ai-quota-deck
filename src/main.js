@@ -10,7 +10,13 @@ import {
   resumeGraceDeadline,
   settleProviders,
 } from "./polling.js";
-import { displayedPercent, usageDisplayLabel } from "./widget-model.js";
+import {
+  aheadOfPace,
+  displayedPercent,
+  needsBrowserTab,
+  pacePercent,
+  usageDisplayLabel,
+} from "./widget-model.js";
 const { invoke } = window.__TAURI__.core;
 const { emitTo, listen } = window.__TAURI__.event;
 
@@ -36,7 +42,9 @@ const PROVIDERS = [
     id: "antigravity",
     name: "Antigravity",
     command: "antigravity_quota",
-    setup: "安裝 Google Antigravity IDE 並登入，查看即時額度時請保持 IDE 開啟。",
+    setup: "桌面版：安裝 Antigravity CLI（agy）並登入一次。IDE：保持開啟即可。",
+    // Without the IDE each check starts the official CLI, so ask less often.
+    pollMs: 360_000,
   },
   {
     id: "muse",
@@ -94,10 +102,6 @@ const CLAUDE_RESUME_GRACE_MS = 120_000;
 // is nothing to gain from asking every three minutes.
 const UNAVAILABLE_RECHECK_MS = 1_800_000;
 
-// A few points of slack before calling a window "ahead of pace", so a row does
-// not flicker in and out of the warning as the clock ticks.
-const PACE_TOLERANCE = 4;
-
 const THEME_KEY = "quota-deck-theme";
 
 const providersEl = document.getElementById("providers");
@@ -107,6 +111,7 @@ const countdownEl = document.getElementById("countdown");
 const widgetModeEl = document.getElementById("widget-mode");
 const stripModeEl = document.getElementById("strip-mode");
 const themeEl = document.getElementById("theme");
+const versionEl = document.getElementById("app-version");
 
 let widgetPreferences = {
   visible: false,
@@ -207,15 +212,6 @@ function meterVar(percent, severity) {
   return "var(--ok)";
 }
 
-/** How far through the window we are, as a percentage. Needs both a duration
- *  and an end; a row lacking either gets no pace mark. */
-function pacePercent(window_) {
-  const { window_seconds: length, resets_at: end } = window_;
-  if (!length || !end) return null;
-  const elapsed = (nowSec() - (end - length)) / length;
-  return Math.min(100, Math.max(0, elapsed * 100));
-}
-
 // ── Rendering ───────────────────────────────────────────────────────────────
 
 function el(tag, className, text) {
@@ -227,7 +223,7 @@ function el(tag, className, text) {
 
 function renderWindow(window_) {
   const percent = displayedPercent(window_.percent, widgetPreferences.usage_display);
-  const pace = pacePercent(window_);
+  const pace = pacePercent(window_, nowSec());
   const displayedPace =
     pace === null ? null : displayedPercent(pace, widgetPreferences.usage_display);
 
@@ -255,7 +251,7 @@ function renderWindow(window_) {
   const reset = untilReset(window_.resets_at);
   if (reset) {
     const note = el("p", "row-note", reset);
-    if (pace !== null && window_.percent > pace + PACE_TOLERANCE) {
+    if (aheadOfPace(window_, nowSec())) {
       note.append(document.createTextNode(" · "));
       note.append(el("span", "ahead", "用得比進度快"));
     }
@@ -638,6 +634,7 @@ function publishWidgetSnapshot() {
     backoffUntil,
     updatedAt: lastUpdatedAt?.getTime() ?? null,
     theme: document.documentElement.dataset.theme,
+    updateVersion,
   }).catch(() => {});
 }
 
@@ -645,6 +642,8 @@ function publishWidgetSnapshot() {
 
 const results = {};
 const schedule = {};
+const awaitingPage = new Set();
+let updateVersion = null;
 let inFlight = false;
 let lastUpdatedAt = null;
 let nextRefreshAt = null;
@@ -852,6 +851,60 @@ function deferClaudeAfterResume() {
   );
 }
 
+// The widget just opened a missing tab. Its reading lands within seconds, so
+// look for it now instead of at the next scheduled check. Rust still decides
+// whether Claude's endpoint may be asked.
+async function awaitProviderPage({ payload: id }) {
+  const provider = activeProviders().find((candidate) => candidate.id === id);
+  if (!provider || awaitingPage.has(id)) return;
+  awaitingPage.add(id);
+  for (let attempt = 0; attempt < 12 && needsBrowserTab(id, results[id], nowSec()); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 10_000));
+    Object.assign(slot(id), { lastAttempt: 0, backoffUntil: 0, recheckAfter: 0 });
+    if (await fetchProvider(provider)) noteProviderObservation(results[id]);
+    renderProviderResults();
+    updateRefreshStatus();
+  }
+  awaitingPage.delete(id);
+}
+
+// ── Updates ─────────────────────────────────────────────────────────────────
+
+const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
+const versionLabel = versionEl.textContent;
+
+async function checkUpdate() {
+  updateVersion = await invoke("check_update");
+  versionEl.classList.toggle("update-ready", Boolean(updateVersion));
+  versionEl.textContent = updateVersion ? `更新到 v${updateVersion}` : versionLabel;
+  versionEl.title = updateVersion ? "按一下自動下載、安裝並重新啟動" : "檢查更新";
+  publishWidgetSnapshot();
+}
+
+versionEl.addEventListener("click", async () => {
+  versionEl.disabled = true;
+  try {
+    if (updateVersion) {
+      versionEl.textContent = "正在下載更新…";
+      await invoke("install_update");
+      return;
+    }
+    versionEl.textContent = "檢查中…";
+    await checkUpdate();
+    if (!updateVersion) versionEl.textContent = `${versionLabel} 已是最新版`;
+  } catch (error) {
+    versionEl.textContent = updateVersion ? "更新失敗，再按一次" : "無法檢查更新";
+    versionEl.title = String(error);
+  } finally {
+    versionEl.disabled = false;
+  }
+});
+
+// Offline at startup is normal; the next check or a click tries again.
+void checkUpdate().catch(() => {});
+setInterval(() => void checkUpdate().catch(() => {}), UPDATE_CHECK_MS);
+
+await listen("provider-page-opened", awaitProviderPage);
 await listen("system-activity-resumed", deferClaudeAfterResume);
 await listen("active-refresh-tick", refreshFromNativeTick);
 

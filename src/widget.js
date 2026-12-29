@@ -1,9 +1,12 @@
 import { duration, translateLabel, translateMessage, translatePlan } from "./i18n.js";
 import {
+  aheadOfPace,
   compactProviderName,
   compactWindowLabel,
   displayedPercent,
+  needsBrowserTab,
   quotaTone,
+  sessionResetTime,
   usageDisplayLabel,
   visibleProviders,
   WIDGET_PROVIDERS,
@@ -21,6 +24,7 @@ const openDashboardEl = document.getElementById("open-dashboard");
 const taskbarOverlayEl = document.getElementById("taskbar-overlay");
 const lockWidgetEl = document.getElementById("lock-widget");
 const hideWidgetEl = document.getElementById("hide-widget");
+const installUpdateEl = document.getElementById("install-update");
 
 let snapshot = { results: {}, backoffUntil: {}, updatedAt: null };
 let preferences = {
@@ -62,7 +66,9 @@ function staleDetails(providerId, quota) {
 }
 
 function renderMetric(window_) {
-  const metric = el("span", `widget-metric ${quotaTone(window_.percent, window_.severity)}`);
+  const ahead = aheadOfPace(window_, nowSec());
+  const tone = quotaTone(window_.percent, window_.severity);
+  const metric = el("span", `widget-metric ${tone === "ok" && ahead ? "warning" : tone}`);
   const percent = displayedPercent(window_.percent, preferences.usage_display);
   const displayLabel = usageDisplayLabel(preferences.usage_display);
   const reset = window_.resets_at
@@ -70,19 +76,42 @@ function renderMetric(window_) {
       ? ` · ${duration(window_.resets_at - nowSec())}後重置`
       : " · 重置中"
     : "";
-  metric.title = `${translateLabel(window_.label)}：${displayLabel} ${Math.round(percent)}%${reset}`;
+  const pace = ahead ? " · 用得比進度快" : "";
+  metric.title = `${translateLabel(window_.label)}：${displayLabel} ${Math.round(percent)}%${reset}${pace}`;
   metric.append(
     el("span", "metric-period", translateLabel(compactWindowLabel(window_))),
     el("span", "metric-value", `${Math.round(percent)}%`),
   );
+  const resetTime = sessionResetTime(window_, nowSec());
+  if (resetTime) metric.append(el("span", "metric-reset", `↻${resetTime}`));
   return metric;
 }
 
 function renderProvider(provider, quota) {
-  const row = el("section", `widget-provider${quota?.stale ? " cached" : ""}`);
+  const needsTab = needsBrowserTab(provider.id, quota, nowSec());
+  const row = el(
+    "section",
+    `widget-provider${needsTab ? " needs-tab" : quota?.stale ? " cached" : ""}`,
+  );
   const identity = el("div", "provider-identity");
-  const name = el("span", "provider-name", compactProviderName(provider, preferences.strip));
-  name.title = quota?.plan ? `${provider.name} · ${translatePlan(quota.plan)}` : provider.name;
+  const name = el(needsTab ? "button" : "span", "provider-name");
+  if (preferences.strip && provider.logo) {
+    const logo = el("img", "provider-logo");
+    logo.src = provider.logo;
+    logo.alt = provider.name;
+    name.append(logo);
+  } else {
+    name.append(compactProviderName(provider, preferences.strip));
+  }
+  if (needsTab) name.append(" ↗");
+  if (needsTab) {
+    name.type = "button";
+    name.title = `沒有收到 ${provider.name} 分頁的資料，點一下用瀏覽器開啟`;
+    name.setAttribute("aria-label", name.title);
+    name.addEventListener("click", () => void openProviderPage(provider.id, name));
+  } else {
+    name.title = quota?.plan ? `${provider.name} · ${translatePlan(quota.plan)}` : provider.name;
+  }
   identity.append(name);
 
   const stale = staleDetails(provider.id, quota);
@@ -115,6 +144,15 @@ function renderProvider(provider, quota) {
   }
   row.append(metrics);
   return row;
+}
+
+async function openProviderPage(id, button) {
+  try {
+    await invoke("open_provider_page", { id });
+    await emitTo("main", "provider-page-opened", id);
+  } catch (error) {
+    button.title = `無法開啟瀏覽器：${error}`;
+  }
 }
 
 function scheduleResize() {
@@ -226,8 +264,30 @@ function render() {
       : [el("p", "widget-empty", allHidden ? "已隱藏所有服務" : "沒有偵測到服務")]),
   );
   statusEl.textContent = age(snapshot.updatedAt);
+  installUpdateEl.hidden = !snapshot.updateVersion;
+  if (!installUpdateEl.disabled && !installUpdateEl.classList.contains("failed")) {
+    setUpdateTitle(`更新到 v${snapshot.updateVersion}：按一下自動安裝並重新啟動`);
+  }
   scheduleResize();
 }
+
+function setUpdateTitle(text) {
+  installUpdateEl.title = text;
+  installUpdateEl.setAttribute("aria-label", text);
+}
+
+installUpdateEl.addEventListener("click", async () => {
+  installUpdateEl.disabled = true;
+  installUpdateEl.classList.remove("failed");
+  setUpdateTitle("正在下載更新…");
+  try {
+    await invoke("install_update");
+  } catch (error) {
+    installUpdateEl.classList.add("failed");
+    setUpdateTitle(`更新失敗：${error}。按一下重試`);
+    installUpdateEl.disabled = false;
+  }
+});
 
 function applyPreferences(next) {
   preferences = { ...preferences, ...next };

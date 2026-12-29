@@ -1,6 +1,6 @@
 [package]
 name = "ktt823-quota-deck"
-version = "0.5.0"
+version = "0.5.1"
 description = "Windows tray dashboard for Claude, Codex, Antigravity, Muse, Gemini, Grok, and Grok Bot subscription quota."
 authors = ["Joshua Wang", "ktt823"]
 license = "MIT"
@@ -32,6 +32,7 @@ dirs = "6"
 tokio = { version = "1", features = ["sync", "time"] }
 base64 = "0.22"
 aes-gcm = "0.10"
+sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

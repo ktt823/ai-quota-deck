@@ -126,6 +126,24 @@ body {
   outline-offset: -1px;
 }
 
+.widget-controls #install-update {
+  background: #1e8449;
+  color: #fff;
+}
+
+.widget-controls #install-update.failed {
+  background: var(--critical);
+}
+
+.widget-controls #install-update:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.widget-controls #install-update[hidden] {
+  display: none;
+}
+
 .widget-controls svg {
   width: 13px;
   height: 13px;
@@ -172,6 +190,31 @@ body {
   opacity: 0.7;
 }
 
+/* The browser tab this provider is read from is missing; its name opens it. */
+.needs-tab .provider-name {
+  margin: 0;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: #d35400;
+  color: #fff;
+  font-family: inherit;
+  cursor: pointer;
+  animation: needs-tab 1.2s ease-in-out infinite;
+}
+
+.needs-tab .provider-name:hover,
+.needs-tab .provider-name:focus-visible {
+  outline: 1px solid var(--title);
+  animation: none;
+}
+
+@keyframes needs-tab {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 .provider-identity,
 .widget-metrics,
 .widget-metric {
@@ -193,6 +236,30 @@ body {
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+/* Sized here, not by the image, so the strip is measured correctly before the
+   file has loaded. */
+.provider-logo {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+}
+
+/* A single-colour logo drawn in black. */
+:root[data-theme="dark"] .provider-logo[src$="grok.svg"] {
+  filter: invert(1);
+}
+
+.needs-tab .provider-logo[src] {
+  filter: brightness(0) invert(1);
+}
+
+.metric-reset {
+  color: var(--label);
+  font-size: 8.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .cached-label {

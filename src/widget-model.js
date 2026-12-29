@@ -1,12 +1,67 @@
 export const WIDGET_PROVIDERS = [
-  { id: "claude", name: "Claude", stripName: "CL" },
-  { id: "codex", name: "Codex", stripName: "CO" },
-  { id: "antigravity", name: "Antigravity", stripName: "AG" },
+  { id: "claude", name: "Claude", stripName: "CL", logo: "logos/claude.svg" },
+  { id: "codex", name: "Codex", stripName: "CO", logo: "logos/codex.svg" },
+  { id: "antigravity", name: "Antigravity", stripName: "AG", logo: "logos/antigravity.svg" },
   { id: "muse", name: "Muse", stripName: "MU" },
-  { id: "gemini", name: "Gemini", stripName: "GE" },
-  { id: "grok", name: "Grok", stripName: "GR" },
+  { id: "gemini", name: "Gemini", stripName: "GE", logo: "logos/gemini.svg" },
+  { id: "grok", name: "Grok", stripName: "GR", logo: "logos/grok.svg" },
   { id: "grok_bot", name: "Grok Bot", stripName: "GB" },
 ];
+
+// Providers read from a browser tab, and how the backend says the tab is
+// missing: old bridge data, or a request to open the page.
+const BROWSER_TABS = {
+  claude: {
+    source: "Claude browser extension",
+    message: "Open claude.ai in a browser so the Browser Bridge can update this card.",
+  },
+  gemini: {
+    source: "Gemini browser extension",
+    message: "Open Gemini in a browser once so its extension can update this card.",
+  },
+};
+
+// Shorter gaps are normal for a background tab and only show as cached.
+const MISSING_TAB_SECONDS = 15 * 60;
+
+export function needsBrowserTab(providerId, quota, nowSeconds) {
+  const tab = BROWSER_TABS[providerId];
+  if (!tab || !quota) return false;
+  return quota.stale
+    ? quota.stale.source === tab.source &&
+        nowSeconds - (quota.stale.observed_at ?? 0) >= MISSING_TAB_SECONDS
+    : quota.status === "action_required" && quota.message === tab.message;
+}
+
+// How far through the window we are, as a percentage. Needs both a duration
+// and an end; a row lacking either gets no pace mark.
+export function pacePercent(window_, nowSeconds) {
+  const { window_seconds: length, resets_at: end } = window_;
+  if (!length || !end) return null;
+  const elapsed = (nowSeconds - (end - length)) / length;
+  return Math.min(100, Math.max(0, elapsed * 100));
+}
+
+// A few points of slack before calling a window "ahead of pace", so a row does
+// not flicker in and out of the warning as the clock ticks.
+const PACE_TOLERANCE = 4;
+
+export function aheadOfPace(window_, nowSeconds) {
+  const pace = pacePercent(window_, nowSeconds);
+  return pace !== null && window_.percent > pace + PACE_TOLERANCE;
+}
+
+// Clock time at which a five-hour window resets. An untouched window has no
+// real deadline: the provider reports "five hours from now", which keeps moving.
+export function sessionResetTime(window_, nowSeconds) {
+  if (compactWindowLabel(window_) !== "5h" || !(window_.percent > 0)) return null;
+  if (!window_.resets_at || window_.resets_at <= nowSeconds) return null;
+  return new Date(window_.resets_at * 1000).toLocaleTimeString("zh-TW", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+}
 
 export function compactProviderName(provider, strip) {
   return strip ? provider.stripName : provider.name;

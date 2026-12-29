@@ -199,9 +199,9 @@ fn find_cli() -> Option<PathBuf> {
     dirs_to_search.iter().find_map(|dir| executable_in(dir))
 }
 
-struct Output {
-    success: bool,
-    stdout: String,
+pub(crate) struct Output {
+    pub(crate) success: bool,
+    pub(crate) stdout: String,
     stderr: String,
 }
 
@@ -220,11 +220,20 @@ fn collect(pipe: impl Read + Send + 'static) -> mpsc::Receiver<String> {
 }
 
 fn run(path: &Path, args: &[&str], timeout: Duration) -> Option<Output> {
+    let env = [("MUSE_NO_AUTO_UPDATE", "1"), ("MUSE_LOGIN", "0")];
+    run_cli(path, args, &env, timeout)
+}
+
+pub(crate) fn run_cli(
+    path: &Path,
+    args: &[&str],
+    env: &[(&str, &str)],
+    timeout: Duration,
+) -> Option<Output> {
     let mut command = cli_command(path);
     command
         .args(args)
-        .env("MUSE_NO_AUTO_UPDATE", "1")
-        .env("MUSE_LOGIN", "0")
+        .envs(env.iter().copied())
         .env("NO_COLOR", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

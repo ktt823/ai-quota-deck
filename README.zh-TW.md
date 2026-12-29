@@ -38,7 +38,7 @@ Dashboard 會顯示重置時間、使用速度、方案與快取狀態；Widget 
 |---|---|---|
 | **Claude** | 5 小時、每週，以及可用的模型專屬額度 | 開啟 claude.ai（需 [Browser Bridge](#進階claude-網頁版gemini-與-grok)），或登入 Claude Code |
 | **Codex** | Free 顯示每月；Plus 顯示每週 | 登入 Codex Desktop |
-| **Antigravity** | Gemini 池與 Claude + GPT 池各自的每週與 5 小時額度 | 保持 Antigravity IDE 開啟 |
+| **Antigravity** | Gemini 池與 Claude + GPT 池各自的每週與 5 小時額度 | 安裝 Antigravity CLI（`agy`）並登入，或保持 Antigravity IDE 開啟 |
 | **Muse** | 5 小時、每週 | 安裝 Muse Code 1.4.13 以上並登入 |
 | **Gemini** | 5 小時、每週 | [進階 Browser Bridge 設定](#進階claude-網頁版gemini-與-grok) |
 | **Grok** | 每週與各產品細目；免費帳號則顯示查詢額度 | Browser Bridge，或 Grok Build 備援 |
@@ -79,7 +79,9 @@ Dashboard 會顯示重置時間、使用速度、方案與快取狀態；Widget 
 
 有 15 分鐘內的 claude.ai 資料時，App 直接使用它，不會查詢 Claude Code；否則才改用 Claude Code。兩邊若登入不同帳號，卡片會顯示當時採用的那一個。
 
-**Antigravity：** 在 Antigravity IDE 登入一次，想看即時數字時保持 IDE 開啟。App 只讀取 IDE 在 `127.0.0.1` 的本機 language server；IDE 關閉時會保留最後一次結果並標示「快取」，最多 24 小時，之後卡片會提示開啟 IDE。
+**Antigravity 桌面版：** 安裝 Antigravity CLI，執行一次 `agy login`。面板用官方指令 `agy usage --json` 讀取額度，桌面版不必開著。
+
+**Antigravity IDE：** 在 Antigravity IDE 登入一次，想看即時數字時保持 IDE 開啟。App 只讀取 IDE 在 `127.0.0.1` 的本機 language server；IDE 關閉時會保留最後一次結果並標示「快取」，最多 24 小時，之後卡片會提示開啟 IDE。
 
 **Muse：** 安裝 Muse Code CLI 1.4.13 以上，在終端機執行 `muse` 並登入。App 每 6 分鐘執行一次官方的 `muse usage --json`，不會消耗模型額度，也不讀取 Muse 的登入憑證。只支援 Muse Code 訂閱額度；muse.ai 個人助理方案（Power／Maximum）是分開計算的，此指令不會回報。只裝在 WSL 裡的 CLI 偵測不到。
 
@@ -197,11 +199,11 @@ node --test tests/*.test.js browser-bridge/tests/*.test.js
 
 ## 隱私
 
-AI 額度面板沒有遙測，也不會上傳資料。
+AI 額度面板沒有遙測，也不會上傳資料。啟動時與每 6 小時會向 GitHub 查詢最新版本，只有按下更新按鈕才會安裝。
 
 - 使用支援的桌面 App 或 CLI 已儲存的登入資料。
 - 不會讀取或使用各服務的 refresh token。Claude 回傳 `401` 時，只會在背景執行官方 `claude update` 並重讀 access token；此指令也可能同時更新 Claude Code。
-- Antigravity 只從 IDE 在 `127.0.0.1` 的本機 language server 讀取；不會讀取、儲存或更新任何 Google 登入。
+- Antigravity 從 IDE 在 `127.0.0.1` 的本機 language server 讀取，或執行官方指令 `agy usage --json`；不會讀取、儲存或更新任何 Google 登入。
 - Muse 只透過官方 CLI 的 `muse usage --json` 取得；不會開啟或讀取 Muse 的登入憑證。
 - Grok Bot 的短效 access token 只會在本機透過 Windows DPAPI 解開並用於即時額度請求；AI 額度面板不會解析、解密、使用、快取或傳送它的 refresh token。
 - Bridge 只能讀取 `claude.ai`、`gemini.google.com` 與 `grok.com`。

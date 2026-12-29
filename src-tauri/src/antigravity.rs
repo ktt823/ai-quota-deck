@@ -2,15 +2,19 @@
 //! The credential is a per-launch CSRF token on that server's command line, so
 //! it is rediscovered on every poll and never written anywhere. See
 //! ARCHITECTURE.md §7.
+//!
+//! The Antigravity desktop app starts a server that hands out no such token.
+//! For it the deck asks Google's own CLI: `agy usage --json`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 use std::{collections::hash_map::DefaultHasher, hash::Hash, hash::Hasher};
 
 use serde::{Deserialize, Serialize};
 
-use crate::claude::provider_cache_dir;
+use crate::claude::{absolute_path_dirs, provider_cache_dir};
+use crate::muse::run_cli;
 use crate::quota::{http_failure, now, rfc3339_to_unix, ProviderQuota, QuotaWindow, Stale};
 
 const PROVIDER: &str = "antigravity";
@@ -29,6 +33,9 @@ const REQUEST_TIMEOUT_SECONDS: u64 = 5;
 /// Discovery plus a handful of loopback requests. Kept under Codex's 10 s so
 /// this card never extends the dashboard's joint wait.
 const FETCH_DEADLINE_SECONDS: u64 = 8;
+/// `agy login --status` answers locally; `agy usage` waits on Google.
+const CLI_STATUS_TIMEOUT: Duration = Duration::from_secs(10);
+const CLI_USAGE_TIMEOUT: Duration = Duration::from_secs(30);
 /// The IDE's own state is what matters here: a snapshot older than a day says
 /// "open the IDE" instead of pretending to be a reading.
 const SNAPSHOT_MAX_AGE_SECONDS: i64 = 24 * 60 * 60;
@@ -41,6 +48,7 @@ const USER_STATUS_BODY: &str =
     r#"{"metadata":{"ideName":"antigravity","extensionName":"antigravity","locale":"en"}}"#;
 
 static PLAN_CACHE: Mutex<Option<CachedPlan>> = Mutex::new(None);
+static CLI_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 struct CachedPlan {
     plan: Option<String>,
@@ -90,6 +98,17 @@ struct SummaryResponse {
     response: Option<Summary>,
 }
 
+/// `agy usage --json`. It carries the same groups in snake_case.
+#[derive(Deserialize)]
+struct CliResponse {
+    command: CliCommand,
+}
+
+#[derive(Deserialize)]
+struct CliCommand {
+    data: Summary,
+}
+
 #[derive(Deserialize, Default)]
 struct Summary {
     #[serde(default)]
@@ -98,7 +117,7 @@ struct Summary {
 
 #[derive(Deserialize)]
 struct Group {
-    #[serde(rename = "displayName", default)]
+    #[serde(rename = "displayName", alias = "name", default)]
     display_name: String,
     #[serde(default)]
     buckets: Vec<Bucket>,
@@ -110,9 +129,9 @@ struct Group {
 struct Bucket {
     #[serde(default)]
     window: String,
-    #[serde(rename = "remainingFraction", default)]
+    #[serde(rename = "remainingFraction", alias = "remaining_fraction", default)]
     remaining_fraction: Option<f64>,
-    #[serde(rename = "resetTime", default)]
+    #[serde(rename = "resetTime", alias = "reset_time", default)]
     reset_time: Option<String>,
     #[serde(default)]
     disabled: bool,
@@ -591,7 +610,12 @@ fn windows_from(summary: &Summary) -> Vec<QuotaWindow> {
             let resets_at = if remaining >= 1.0 {
                 None
             } else {
-                bucket.reset_time.as_deref().and_then(rfc3339_to_unix)
+                // The CLI writes 1970 for a window that has no deadline yet.
+                bucket
+                    .reset_time
+                    .as_deref()
+                    .and_then(rfc3339_to_unix)
+                    .filter(|reset| *reset > 0)
             };
             windows.push(QuotaWindow {
                 label: label(&bucket.window, &scope),
@@ -669,7 +693,7 @@ fn cached_quota_from_raw(raw: &str, current_time: i64, reason: &str) -> Option<P
         snapshot.plan,
         snapshot.windows,
         Stale {
-            source: "last Antigravity IDE check".to_string(),
+            source: "last Antigravity check".to_string(),
             observed_at: Some(snapshot.observed_at),
             reason: reason.to_string(),
         },
@@ -689,9 +713,62 @@ fn fallback(reason: &str) -> ProviderQuota {
 
 pub async fn fetch() -> ProviderQuota {
     match tokio::time::timeout(Duration::from_secs(FETCH_DEADLINE_SECONDS), try_fetch()).await {
-        Ok(quota) => quota,
+        Ok(Some(quota)) => quota,
+        Ok(None) => fetch_cli().await,
         Err(_) => fallback("the Antigravity IDE did not answer in time"),
     }
+}
+
+fn find_cli() -> Option<PathBuf> {
+    let installed = dirs::data_local_dir().map(|dir| dir.join("agy").join("bin"));
+    installed
+        .into_iter()
+        .chain(absolute_path_dirs(std::env::var_os("PATH")))
+        .map(|dir| dir.join("agy.exe"))
+        .find(|path| path.is_file())
+}
+
+fn cli_windows(output: &str) -> Option<Vec<QuotaWindow>> {
+    let response: CliResponse = serde_json::from_str(output.trim()).ok()?;
+    Some(windows_from(&response.command.data))
+}
+
+fn query_cli(path: &Path) -> ProviderQuota {
+    let env = [("AGY_CLI_DISABLE_AUTO_UPDATE", "true")];
+    // Signed out, `agy usage` may open a login page in the browser. The status
+    // check never does. Its output names the account, so only the exit counts.
+    match run_cli(path, &["login", "--status"], &env, CLI_STATUS_TIMEOUT) {
+        Some(status) if status.success => {}
+        Some(_) => {
+            return ProviderQuota::action_required(
+                PROVIDER,
+                "Open a terminal, run agy login and sign in to read the Antigravity quota.",
+            )
+        }
+        None => return fallback("The Antigravity CLI did not answer in time."),
+    }
+    let windows = run_cli(path, &["usage", "--json"], &env, CLI_USAGE_TIMEOUT)
+        .filter(|output| output.success)
+        .and_then(|output| cli_windows(&output.stdout));
+    match windows {
+        Some(windows) if windows.is_empty() => no_model_quota(),
+        Some(windows) => {
+            let _ = write_snapshot(&None, &windows);
+            ProviderQuota::ok(PROVIDER, None, windows)
+        }
+        None => fallback("The Antigravity CLI usage command failed or timed out."),
+    }
+}
+
+/// No IDE server to ask. The CLI answers for the desktop app, open or not.
+async fn fetch_cli() -> ProviderQuota {
+    let _guard = CLI_LOCK.lock().await;
+    tauri::async_runtime::spawn_blocking(|| match find_cli() {
+        Some(path) => query_cli(&path),
+        None => idle_quota(),
+    })
+    .await
+    .unwrap_or_else(|_| fallback("The Antigravity CLI usage command failed or timed out."))
 }
 
 /// No language server is running, so there is nothing to ask. A snapshot the
@@ -705,12 +782,13 @@ fn idle_quota() -> ProviderQuota {
     } else {
         ProviderQuota::not_configured(
             PROVIDER,
-            "Install Google Antigravity IDE and sign in once to add Antigravity.",
+            "Install the Antigravity CLI (agy) and sign in once, or open Antigravity IDE, to add Antigravity.",
         )
     }
 }
 
-async fn try_fetch() -> ProviderQuota {
+/// `None` means no IDE language server is running.
+async fn try_fetch() -> Option<ProviderQuota> {
     // Toolhelp and PEB reads are synchronous Win32 calls — off the runtime.
     let (mut candidates, unreadable) = tauri::async_runtime::spawn_blocking(discover)
         .await
@@ -718,24 +796,24 @@ async fn try_fetch() -> ProviderQuota {
     if candidates.is_empty() {
         // A server that is running but cannot be inspected is not an absent
         // one, and telling the user to install the IDE would be wrong.
-        return if unreadable {
+        return unreadable.then(|| {
             fallback("cannot inspect the Antigravity language server; if the IDE runs as administrator, start it normally")
-        } else {
-            idle_quota()
-        };
+        });
     }
     order_candidates(&mut candidates);
 
     let client = match local_client() {
         Ok(client) => client,
-        Err(message) => return fallback(&message),
+        Err(message) => return Some(fallback(&message)),
     };
     let mut last_failure = None;
     let mut unsupported = false;
     for candidate in &candidates {
         for &port in candidate.ports.iter().take(MAX_PORTS_PER_PROCESS) {
             match summary(&client, port, &candidate.csrf).await {
-                Ok(summary) => return live_quota(&client, port, &candidate.csrf, &summary).await,
+                Ok(summary) => {
+                    return Some(live_quota(&client, port, &candidate.csrf, &summary).await)
+                }
                 Err(Failure::Unsupported) => {
                     unsupported = true;
                 }
@@ -744,16 +822,16 @@ async fn try_fetch() -> ProviderQuota {
         }
     }
     if unsupported {
-        return ProviderQuota::action_required(
+        return Some(ProviderQuota::action_required(
             PROVIDER,
             "This version of AI Quota Deck needs a newer Antigravity IDE to read its quota summary.",
-        );
+        ));
     }
     let reason = last_failure.map_or_else(
         || "the Antigravity language server is not listening on any port".to_string(),
         |failure| failure.message(),
     );
-    fallback(&reason)
+    Some(fallback(&reason))
 }
 
 async fn live_quota(
@@ -790,6 +868,35 @@ mod tests {
 
     const CSRF: &str = "11111111-2222-3333-4444-555555555555";
     const DECOY: &str = "99999999-8888-7777-6666-555555555555";
+
+    #[test]
+    fn reads_the_cli_answer() {
+        let windows = cli_windows(
+            r#"{"status":"SUCCESS","response":"text","command":{"name":"usage","data":{"groups":[
+ {"name":"Gemini Models","buckets":[
+  {"id":"gemini-weekly","window":"weekly","remaining_fraction":0.83,"reset_time":"2027-01-03T02:50:47Z"},
+  {"id":"gemini-5h","window":"5h","remaining_fraction":0.98,"reset_time":"1970-01-01T00:00:00Z"}]},
+ {"name":"Claude and GPT models","buckets":[
+  {"id":"3p-weekly","window":"weekly","remaining_fraction":0.95,"reset_time":"2027-01-03T02:50:47Z"},
+  {"id":"3p-5h","window":"5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}]}]}}}"#,
+        )
+        .unwrap();
+        let labels: Vec<_> = windows.iter().map(|window| window.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "Weekly · Gemini",
+                "Session (5h) · Gemini",
+                "Weekly · Claude+GPT",
+                "Session (5h) · Claude+GPT"
+            ]
+        );
+        assert!((windows[0].percent - 17.0).abs() < 1e-6);
+        assert!(windows[0].resets_at.is_some());
+        assert_eq!(windows[1].resets_at, None);
+        assert!(cli_windows("Error: not signed in").is_none());
+        assert!(cli_windows(r#"{"status":"ERROR"}"#).is_none());
+    }
 
     fn summary_from(raw: &str) -> Summary {
         serde_json::from_str::<SummaryResponse>(raw)
@@ -1038,7 +1145,7 @@ mod tests {
         assert_eq!(cached[0].percent, windows[0].percent);
         assert_eq!(cached[0].resets_at, windows[0].resets_at);
         assert_eq!(stale.observed_at, Some(1_787_500_000));
-        assert_eq!(stale.source, "last Antigravity IDE check");
+        assert_eq!(stale.source, "last Antigravity check");
 
         // At the weekly deadline that row goes (the snapshot is still within a
         // day); the placeholder-free rows have no deadline and stay until the

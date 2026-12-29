@@ -74,12 +74,16 @@ const MESSAGES = {
   "could not parse the Antigravity quota summary: {0}": "無法解析 Antigravity 額度摘要：{0}",
   "Signed in to Antigravity, but this account reports no model quota.":
     "已登入 Antigravity，但此帳號沒有回報模型額度。",
-  "last Antigravity IDE check": "上次的 Antigravity IDE 檢查",
+  "last Antigravity check": "上次的 Antigravity 檢查",
   "the Antigravity IDE did not answer in time": "Antigravity IDE 沒有及時回應",
   "Antigravity IDE is not running.": "Antigravity IDE 未執行。",
   "Open Antigravity IDE to refresh its quota.": "請開啟 Antigravity IDE 以更新額度。",
-  "Install Google Antigravity IDE and sign in once to add Antigravity.":
-    "安裝 Google Antigravity IDE 並登入一次，即可加入 Antigravity。",
+  "Install the Antigravity CLI (agy) and sign in once, or open Antigravity IDE, to add Antigravity.":
+    "安裝 Antigravity CLI（agy）並登入一次，或開啟 Antigravity IDE，即可加入 Antigravity。",
+  "Open a terminal, run agy login and sign in to read the Antigravity quota.":
+    "請開啟終端機執行 agy login 並登入，才能讀取 Antigravity 額度。",
+  "The Antigravity CLI did not answer in time.": "Antigravity CLI 沒有及時回應。",
+  "The Antigravity CLI usage command failed or timed out.": "Antigravity CLI 用量指令執行失敗或逾時。",
   "cannot inspect the Antigravity language server; if the IDE runs as administrator, start it normally":
     "無法檢查 Antigravity 語言伺服器；若 IDE 是以系統管理員身分執行，請改用一般方式啟動",
   "This version of AI Quota Deck needs a newer Antigravity IDE to read its quota summary.":

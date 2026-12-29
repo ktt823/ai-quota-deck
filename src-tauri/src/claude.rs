@@ -151,11 +151,12 @@ pub struct LocalLoginStatus {
     issue: Option<String>,
 }
 
-/// What the scheduler should know about the CLI sign-in. A fresh claude.ai
-/// reading makes a CLI problem irrelevant, so it is not raised then.
+/// What the scheduler should know about the CLI sign-in. Once the Browser
+/// Bridge has delivered Claude data, the CLI is only a fallback: `fetch` then
+/// shows the last browser reading or asks for the tab, not for a CLI login.
 pub fn login_status() -> LocalLoginStatus {
     let mut status = local_login_status();
-    if status.issue.is_some() && claude_web::latest().is_some_and(|reading| reading.is_fresh()) {
+    if status.issue.is_some() && claude_web::configured() {
         status.issue = None;
     }
     status
@@ -713,7 +714,12 @@ fn prefer_newer(
         Some(reading) if reading.observed_at > cli_observed_at => {
             reading.stale().with_retry_after(retry_after)
         }
-        None if browser_configured && matches!(cli, ProviderQuota::NotConfigured { .. }) => {
+        None if browser_configured
+            && matches!(
+                cli,
+                ProviderQuota::NotConfigured { .. } | ProviderQuota::ActionRequired { .. }
+            ) =>
+        {
             ProviderQuota::action_required(
                 PROVIDER,
                 "Open claude.ai in a browser so the Browser Bridge can update this card.",
@@ -997,6 +1003,21 @@ mod tests {
             prefer_newer(missing(), None, false),
             ProviderQuota::NotConfigured { .. }
         ));
+    }
+
+    #[test]
+    fn a_signed_out_cli_does_not_hide_the_bridge() {
+        let signed_out = || ProviderQuota::action_required(PROVIDER, CLI_LOGIN_HINT);
+        let message = |quota| match quota {
+            ProviderQuota::ActionRequired { message, .. } => message,
+            _ => panic!("expected an action"),
+        };
+        assert!(matches!(
+            prefer_newer(signed_out(), Some(browser_reading(200)), true),
+            ProviderQuota::Ok { stale: Some(_), .. }
+        ));
+        assert!(message(prefer_newer(signed_out(), None, true)).starts_with("Open claude.ai"));
+        assert_eq!(message(prefer_newer(signed_out(), None, false)), CLI_LOGIN_HINT);
     }
 
     #[test]
