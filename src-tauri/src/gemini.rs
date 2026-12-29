@@ -7,7 +7,8 @@ use crate::native_host;
 use crate::quota::{now, ProviderQuota, QuotaWindow, Stale};
 
 const PROVIDER: &str = "gemini";
-const FRESH_MAX_AGE_SECONDS: i64 = 5 * 60;
+/// The bridge pushes every three minutes; a hub adds one polling cycle.
+const FRESH_MAX_AGE_SECONDS: i64 = 10 * 60;
 const CACHE_MAX_AGE_SECONDS: i64 = 7 * 24 * 60 * 60;
 const CLOCK_SKEW_SECONDS: i64 = 60;
 

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e9eef4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b2733" media="(prefers-color-scheme: dark)">
+<title>AI 額度</title>
+<style>
+:root { color-scheme: light dark; --bg:#e9eef4; --card:#fff; --text:#24333f; --sub:#5b6b77; --track:#d5dde4; --ok:#1e8449; --warn:#b06a00; --crit:#c0392b; }
+@media (prefers-color-scheme: dark) { :root { --bg:#1b2733; --card:#253443; --text:#eef2f4; --sub:#a9b6bf; --track:#3b4c5b; --ok:#3ecf7a; --warn:#f5a623; --crit:#ff7566; } }
+* { box-sizing:border-box; }
+body { margin:0; padding:max(16px, env(safe-area-inset-top)) 16px 32px; background:var(--bg); color:var(--text); font:16px/1.45 system-ui, sans-serif; }
+header { display:flex; align-items:baseline; justify-content:space-between; max-width:520px; margin:0 auto 12px; }
+h1 { margin:0; font-size:20px; }
+#state, .age, .reset { color:var(--sub); font-size:13px; }
+main { display:grid; gap:12px; max-width:520px; margin:0 auto; }
+section { padding:14px 16px 16px; border-radius:14px; background:var(--card); }
+.head, .line { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+h2 { margin:0; font-size:17px; }
+.old .age { color:var(--crit); font-weight:600; }
+.window { margin-top:12px; }
+.value { color:var(--tone); font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; }
+.track { height:8px; margin:4px 0; overflow:hidden; border-radius:4px; background:var(--track); }
+.fill { height:100%; border-radius:4px; background:var(--tone); }
+.empty { padding:24px 16px; border-radius:14px; background:var(--card); text-align:center; }
+</style>
+</head>
+<body>
+<header><h1>AI 剩餘額度</h1><span id="state" role="status">讀取中…</span></header>
+<main id="cards"></main>
+<script>
+const NAMES = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", gemini: "Gemini", grok: "Grok", grok_bot: "Grok Bot", muse: "Muse" };
+const HOURS5 = 18000, WEEK = 604800;
+const cards = document.getElementById("cards"), state = document.getElementById("state");
+const now = () => Date.now() / 1000;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function label(text) {
+  const [period, scope] = String(text).split("·").map((part) => part.trim());
+  const name = /^session/i.test(period) ? "5 小時" : /^weekly/i.test(period) ? "每週" : /^monthly/i.test(period) ? "每月" : period;
+  return scope ? `${name} · ${scope}` : name;
+}
+
+// 每個服務都轉成同一種格式：名稱、已用百分比、重置時間、週期長度。
+function windowsOf(id, payload) {
+  if (id === "claude") {
+    return (payload.limits ?? []).map((limit) => {
+      const session = limit.kind === "session";
+      const model = limit.scope?.model?.display_name;
+      return {
+        label: (session ? "Session" : "Weekly") + (model ? ` · ${model}` : ""),
+        percent: limit.percent,
+        resets_at: limit.resets_at ? Date.parse(limit.resets_at) / 1000 : null,
+        window_seconds: session ? HOURS5 : WEEK,
+      };
+    });
+  }
+  if (id === "gemini") {
+    return [
+      { label: "Session", percent: payload.ratio5h * 100, resets_at: payload.resetTime5h, window_seconds: HOURS5 },
+      { label: "Weekly", percent: payload.ratio7d * 100, resets_at: payload.resetTime7d, window_seconds: WEEK },
+    ];
+  }
+  return payload.windows ?? [];
+}
+
+function duration(seconds) {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `${minutes} 分鐘`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours} 小時 ${minutes % 60} 分` : `${Math.floor(hours / 24)} 天 ${hours % 24} 小時`;
+}
+
+function renderWindow(item) {
+  const left = Math.round(Math.min(100, Math.max(0, 100 - item.percent)));
+  const elapsed = item.resets_at && item.window_seconds
+    ? (1 - (item.resets_at - now()) / item.window_seconds) * 100 : null;
+  const ahead = elapsed !== null && item.percent > elapsed + 4;
+  const box = el("div", "window");
+  box.style.setProperty("--tone", item.percent >= 90 ? "var(--crit)" : item.percent >= 70 || ahead ? "var(--warn)" : "var(--ok)");
+  const line = el("div", "line");
+  line.append(el("span", "", label(item.label)), el("span", "value", `${left}%`));
+  const track = el("div", "track"), fill = el("div", "fill");
+  fill.style.width = `${left}%`;
+  track.append(fill);
+  box.append(line, track);
+  const notes = [];
+  if (item.resets_at && item.percent > 0) {
+    const at = new Date(item.resets_at * 1000).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    notes.push(`${duration(item.resets_at - now())}後重置（${at}）`);
+  }
+  if (ahead) notes.push("用得比進度快");
+  if (notes.length) box.append(el("div", "reset", notes.join(" · ")));
+  return box;
+}
+
+function render(providers) {
+  const nodes = [];
+  for (const id of Object.keys(NAMES)) {
+    const entry = providers[id];
+    if (!entry) continue;
+    const items = windowsOf(id, entry.payload)
+      .filter((item) => Number.isFinite(item.percent) && !(item.resets_at && item.resets_at <= now()))
+      .sort((a, b) => (a.window_seconds ?? 0) - (b.window_seconds ?? 0));
+    const age = now() - entry.observed_at;
+    const card = el("section", age > 1800 ? "old" : "");
+    const head = el("div", "head");
+    head.append(el("h2", "", NAMES[id]), el("span", "age", age < 60 ? "剛剛更新" : `${duration(age)}前更新`));
+    card.append(head, ...(items.length ? items.map(renderWindow) : [el("div", "reset", "額度已重置，等待新資料")]));
+    nodes.push(card);
+  }
+  cards.replaceChildren(...(nodes.length ? nodes : [el("div", "empty", "Mac 還沒有收到額度資料。請確認 Mac 的 Chrome 開著 claude.ai 與 Gemini。")]));
+}
+
+async function refresh() {
+  try {
+    const reply = await fetch("quota.json", { cache: "no-store" });
+    if (!reply.ok) throw new Error(reply.status);
+    render((await reply.json()).providers);
+    state.textContent = "";
+  } catch {
+    state.textContent = "連不到 Mac";
+  }
+}
+
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>

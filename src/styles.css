@@ -676,6 +676,45 @@ body {
   outline-offset: 2px;
 }
 
+.hub-setting {
+  padding: 10px 11px;
+  border-top: 1px solid var(--rule);
+  background: var(--surface);
+}
+
+.hub-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.hub-address {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--hover);
+  color: var(--value);
+  font: inherit;
+  font-size: 11px;
+}
+
+.hub-address:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.hub-note {
+  margin: 5px 0 0;
+  color: var(--label);
+  font-size: 10.5px;
+}
+
+.hub-note:empty {
+  display: none;
+}
+
 .bridge-help {
   padding: 10px 12px 11px;
   border-top: 1px solid var(--rule);

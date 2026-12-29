@@ -119,6 +119,7 @@ let widgetPreferences = {
   strip: false,
   hidden_providers: [],
   usage_display: "used",
+  hub: null,
 };
 
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -442,7 +443,7 @@ function renderProviderControls(missingProviders) {
     list.append(item);
   }
   panel.append(list);
-  panel.append(renderUsageDisplay());
+  panel.append(renderUsageDisplay(), renderHubSetting());
   if (bridgePath && missingProviders.some(({ id, optional }) => optional || id === "claude")) {
     panel.append(renderBridgeHelp());
   }
@@ -479,6 +480,47 @@ function renderUsageDisplay() {
   }
   row.append(copy, choices);
   return row;
+}
+
+// An always-on Mac can keep claude.ai and Gemini open instead of this PC.
+function renderHubSetting() {
+  const form = el("form", "hub-setting");
+  const input = el("input", "hub-address");
+  input.id = "hub-address";
+  input.value = widgetPreferences.hub ?? "";
+  input.placeholder = "例如 100.101.102.103";
+  input.spellcheck = false;
+  input.autocomplete = "off";
+  const label = el("label", "usage-display-copy");
+  label.htmlFor = input.id;
+  label.append(
+    el("strong", null, "Mac 額度中心"),
+    el("span", null, "讓常開的 Mac 代替這台開網頁。不用就留空。"),
+  );
+  const save = el("button", "bridge-action", "儲存");
+  save.type = "submit";
+  const note = el("p", "hub-note");
+  note.setAttribute("role", "status");
+  const row = el("div", "hub-row");
+  row.append(input, save);
+  form.append(label, row, note);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    save.disabled = true;
+    note.textContent = "連線中…";
+    try {
+      applyWidgetPreferences(await invoke("set_hub", { address: input.value }));
+      input.value = widgetPreferences.hub ?? "";
+      note.textContent = widgetPreferences.hub ? "已連線，額度會從 Mac 讀取。" : "已停用。";
+      for (const id of ["claude", "gemini"]) Object.assign(slot(id), { lastAttempt: 0, backoffUntil: 0, recheckAfter: 0 });
+      void refresh(resumeProviders(), { markUpdated: true });
+    } catch (error) {
+      note.textContent = String(error);
+    } finally {
+      save.disabled = false;
+    }
+  });
+  return form;
 }
 
 async function setUsageDisplay(mode, input) {
@@ -594,6 +636,8 @@ function configuredProviders() {
 
 function render() {
   renderProviderResults();
+  // Rebuilding the controls would throw away an address being typed.
+  if (document.activeElement?.closest(".hub-setting")) return;
   const active = activeProviders();
   const checked = allProvidersChecked();
   const missing = checked

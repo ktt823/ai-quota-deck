@@ -166,7 +166,7 @@ If you only need to check Gemini or Grok usage without running the desktop app, 
 
 ## Privacy
 
-AI 額度面板 has no telemetry and uploads nothing. At startup and every six hours it asks GitHub for the latest release; an update is installed only when you press the button.
+AI 額度面板 has no telemetry and uploads nothing, except that quota figures go to your own Mac if you set up the optional [quota hub](./mac-hub/README.md). At startup and every six hours it asks GitHub for the latest release; an update is installed only when you press the button.
 
 - It uses sign-ins already stored by the supported desktop or CLI clients.
 - It never reads or uses provider refresh tokens. After a Claude `401`, it runs the official `claude update` command in the background and rereads Claude Code's access token; this command may also update Claude Code itself.

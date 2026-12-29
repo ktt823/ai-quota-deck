@@ -111,7 +111,9 @@ function renderProvider(provider, quota) {
   if (needsTab) name.append(" ↗");
   if (needsTab) {
     name.type = "button";
-    name.title = `沒有收到 ${provider.name} 分頁的資料，點一下用瀏覽器開啟`;
+    name.title = preferences.hub
+      ? `Mac 沒有傳來 ${provider.name} 的新資料，點一下用這台的瀏覽器開啟`
+      : `沒有收到 ${provider.name} 分頁的資料，點一下用瀏覽器開啟`;
     name.setAttribute("aria-label", name.title);
     name.addEventListener("click", () => void openProviderPage(provider.id, name));
   } else {

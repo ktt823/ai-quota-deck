@@ -711,6 +711,17 @@ account wins.
 
 ---
 
+### Optional quota hub
+
+`mac-hub/quota_hub.py` runs on an always-on Mac. It is the native messaging host
+for the same Browser Bridge there, and a small HTTP service on port 8787 that
+answers only loopback and Tailscale addresses. `hub.rs` reads its
+`/quota.json` before each Claude or Gemini check and stores newer pushes in this
+PC's browser cache after the checks a local push gets, so the providers do not
+know the difference. Live readings of the other providers are posted to `/share`
+for the phone page only; the deck never reads them back. Traffic is plain HTTP
+because the tailnet already encrypts it.
+
 ## 7. Antigravity
 
 Antigravity is a third answer to the §1 question. The credential is neither on

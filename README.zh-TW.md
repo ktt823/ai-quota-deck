@@ -199,7 +199,7 @@ node --test tests/*.test.js browser-bridge/tests/*.test.js
 
 ## 隱私
 
-AI 額度面板沒有遙測，也不會上傳資料。啟動時與每 6 小時會向 GitHub 查詢最新版本，只有按下更新按鈕才會安裝。
+AI 額度面板沒有遙測，也不會上傳資料；只有自行設定 [Mac 額度中心](./mac-hub/README.md)後，才會把額度數字傳給你自己的 Mac。啟動時與每 6 小時會向 GitHub 查詢最新版本，只有按下更新按鈕才會安裝。
 
 - 使用支援的桌面 App 或 CLI 已儲存的登入資料。
 - 不會讀取或使用各服務的 refresh token。Claude 回傳 `401` 時，只會在背景執行官方 `claude update` 並重讀 access token；此指令也可能同時更新 Claude Code。

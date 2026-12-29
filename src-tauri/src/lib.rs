@@ -9,6 +9,7 @@ mod codex;
 mod gemini;
 mod grok;
 mod grok_bot;
+mod hub;
 mod muse;
 mod native_host;
 mod quota;
@@ -48,39 +49,65 @@ pub fn run_native_host_if_requested() -> bool {
     true
 }
 
+fn hub_address(app: &AppHandle) -> Option<String> {
+    app.state::<widget::WidgetState>().snapshot().ok()?.hub
+}
+
+/// Saves the quota hub's address after it has answered once. Empty removes it.
 #[tauri::command]
-async fn claude_quota() -> ProviderQuota {
+async fn set_hub(app: AppHandle, address: String) -> Result<widget::WidgetPreferences, String> {
+    let address = hub::normalize(&address)?;
+    if let Some(address) = &address {
+        hub::read(address).await?;
+    }
+    widget::set_hub(&app, &app.state::<widget::WidgetState>(), address)
+}
+
+#[tauri::command]
+async fn claude_quota(app: AppHandle) -> ProviderQuota {
+    hub::sync(hub_address(&app)).await;
     claude::fetch().await
 }
 
 #[tauri::command]
-async fn codex_quota() -> ProviderQuota {
-    codex::fetch().await
+async fn codex_quota(app: AppHandle) -> ProviderQuota {
+    let quota = codex::fetch().await;
+    hub::share(hub_address(&app), &quota);
+    quota
 }
 
 #[tauri::command]
-async fn grok_quota() -> ProviderQuota {
-    grok::fetch().await
+async fn grok_quota(app: AppHandle) -> ProviderQuota {
+    let quota = grok::fetch().await;
+    hub::share(hub_address(&app), &quota);
+    quota
 }
 
 #[tauri::command]
-async fn grok_bot_quota() -> ProviderQuota {
-    grok_bot::fetch().await
+async fn grok_bot_quota(app: AppHandle) -> ProviderQuota {
+    let quota = grok_bot::fetch().await;
+    hub::share(hub_address(&app), &quota);
+    quota
 }
 
 #[tauri::command]
-async fn muse_quota() -> ProviderQuota {
-    muse::fetch().await
+async fn muse_quota(app: AppHandle) -> ProviderQuota {
+    let quota = muse::fetch().await;
+    hub::share(hub_address(&app), &quota);
+    quota
 }
 
 #[tauri::command]
-async fn gemini_quota() -> ProviderQuota {
+async fn gemini_quota(app: AppHandle) -> ProviderQuota {
+    hub::sync(hub_address(&app)).await;
     gemini::fetch().await
 }
 
 #[tauri::command]
-async fn antigravity_quota() -> ProviderQuota {
-    antigravity::fetch().await
+async fn antigravity_quota(app: AppHandle) -> ProviderQuota {
+    let quota = antigravity::fetch().await;
+    hub::share(hub_address(&app), &quota);
+    quota
 }
 
 #[tauri::command]
@@ -539,12 +566,13 @@ pub fn run() {
             set_taskbar_overlay,
             set_provider_hidden,
             set_usage_display,
+            set_hub,
             open_dashboard
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
 #[tauri::command]
-fn claude_login_status() -> claude::LocalLoginStatus {
-    claude::login_status()
+fn claude_login_status(app: AppHandle) -> claude::LocalLoginStatus {
+    claude::login_status(hub_address(&app).is_some())
 }

@@ -142,10 +142,32 @@ fn write_frame(writer: &mut impl Write, value: &Value) -> io::Result<()> {
     writer.flush()
 }
 
+/// Stores a push relayed by the quota hub, unless this PC already has a newer
+/// one from its own browser.
+pub fn store_if_newer(provider: &str, push: &Value) -> Result<(), String> {
+    let body = serde_json::to_vec(push).map_err(|error| error.to_string())?;
+    let push = accept_push(&body)?;
+    if push.provider != provider {
+        return Err("the hub mixed up two providers".to_string());
+    }
+    let newer = read_cache(provider)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<BrowserPush>(&raw).ok())
+        .is_none_or(|existing| push.observed_at > existing.observed_at);
+    if newer {
+        write_cache(&push)?;
+    }
+    Ok(())
+}
+
 fn accept_message(origin: &str, body: &[u8]) -> Result<BrowserPush, String> {
     if !origin_is_allowed(origin) {
         return Err(format!("origin is not allowed: {origin}"));
     }
+    accept_push(body)
+}
+
+fn accept_push(body: &[u8]) -> Result<BrowserPush, String> {
     let mut push: BrowserPush = serde_json::from_slice(body)
         .map_err(|error| format!("invalid native message JSON: {error}"))?;
     if push.version != 1 {

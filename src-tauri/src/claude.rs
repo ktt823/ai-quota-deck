@@ -154,9 +154,9 @@ pub struct LocalLoginStatus {
 /// What the scheduler should know about the CLI sign-in. Once the Browser
 /// Bridge has delivered Claude data, the CLI is only a fallback: `fetch` then
 /// shows the last browser reading or asks for the tab, not for a CLI login.
-pub fn login_status() -> LocalLoginStatus {
+pub fn login_status(has_hub: bool) -> LocalLoginStatus {
     let mut status = local_login_status();
-    if status.issue.is_some() && claude_web::configured() {
+    if status.issue.is_some() && (has_hub || claude_web::configured()) {
         status.issue = None;
     }
     status

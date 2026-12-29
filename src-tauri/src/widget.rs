@@ -81,6 +81,8 @@ pub struct WidgetPreferences {
     pub taskbar_overlay: bool,
     pub hidden_providers: Vec<String>,
     pub usage_display: UsageDisplay,
+    /// `host:port` of the optional quota hub.
+    pub hub: Option<String>,
 }
 
 impl WidgetPreferences {
@@ -559,6 +561,18 @@ pub fn set_usage_display(
     Ok(preferences)
 }
 
+pub fn set_hub(
+    app: &AppHandle,
+    state: &WidgetState,
+    hub: Option<String>,
+) -> Result<WidgetPreferences, String> {
+    let mut next = state.snapshot()?;
+    next.hub = hub;
+    let preferences = state.replace(next)?;
+    emit_preferences(app, &preferences);
+    Ok(preferences)
+}
+
 #[cfg_attr(not(target_os = "windows"), allow(unused_variables))]
 pub fn set_taskbar_overlay(
     app: &AppHandle,
@@ -861,6 +875,7 @@ mod tests {
             taskbar_overlay: true,
             hidden_providers: Vec::new(),
             usage_display: UsageDisplay::Remaining,
+            hub: None,
         };
         let dashboard = preferences_for_mode(original.clone(), "dashboard").unwrap();
         assert!(!dashboard.visible);
