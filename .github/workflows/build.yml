@@ -1,7 +1,8 @@
 name: 編譯 Windows 安裝檔
 
 # 推送任何分支：跑測試並編譯，安裝檔放在該次執行的 Artifacts。
-# 推送 v0.4.0 這類標籤：另外建立 Release 並附上安裝檔。
+# 推送到 main：測試與編譯都通過、且該版本還沒有標籤時，自動公開發行。
+# 推送 v0.4.0 這類標籤：建立該標籤的 Release，或替已存在的 Release 附上安裝檔。
 on:
   push:
     branches: ["**"]
@@ -16,7 +17,8 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+  # main 可能正在發行，不中途取消。
+  cancel-in-progress: ${{ github.ref_type == 'branch' && github.ref != 'refs/heads/main' }}
 
 jobs:
   test:
@@ -83,7 +85,7 @@ jobs:
 
   release:
     name: 發行
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main')
     needs: [test, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -96,11 +98,24 @@ jobs:
           path: dist
       # 從 GitHub 網頁建立標籤時 Release 已經存在，這時只補上安裝檔。
       - name: 發行安裝檔
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+          if [ "$GITHUB_REF_TYPE" = branch ]; then
+            installer=$(basename dist/ai-quota-panel_*_x64-setup.exe)
+            tag=v${installer#ai-quota-panel_}
+            tag=${tag%_x64-setup.exe}
+            # 查詢失敗時整個工作會停止，不會誤當成新版本。
+            existing=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+            if grep -qxF "refs/tags/$tag" <<< "$existing"; then
+              echo "::notice::$tag 已經有標籤，這次不發行。要發行新版請先更新版本號。"
+              exit 0
+            fi
+            gh release create "$tag" dist/* --target "$GITHUB_SHA" \
+              --title "AI 額度面板 $tag" --generate-notes
+          elif gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber
           else
             gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \

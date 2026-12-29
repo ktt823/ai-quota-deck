@@ -169,7 +169,7 @@ Claude 網頁版、Gemini 與 Grok 透過隨附的 **AI 額度面板 Browser Bri
 ### 用 GitHub Actions（不必安裝 Rust）
 
 - **試用版：** 推送程式後會自動測試並編譯。到 [Actions](https://github.com/ktt823/ai-quota-deck/actions) 點進該次執行，從 Artifacts 下載 `windows-installer`（保留 30 天）。
-- **正式版：** 更新各檔案的版本號並合併後，推送相同版本的標籤（例如 `v0.4.0`），或在 GitHub 網頁建立該標籤的 Release，安裝檔會自動附到 Releases。
+- **正式版：** 更新各檔案的版本號並推送到 `main`。測試與編譯都通過後，會自動建立該版本的標籤與公開 Release，並附上安裝檔。版本號沒有變更時不會發行。
 
 ### 在自己的電腦編譯
 
