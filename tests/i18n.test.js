@@ -21,6 +21,8 @@ const translated = /\p{Script=Han}/u;
 function messagesIn(file) {
   const source = fs
     .readFileSync(new URL(`../src-tauri/src/${file}.rs`, import.meta.url), "utf8")
+    // Git checks these out with CRLF on Windows.
+    .replaceAll("\r\n", "\n")
     .split("#[cfg(test)]\nmod tests")[0]
     .replace(/^\s*\/\/.*$/gm, "")
     .replace(/\br(#*)".*?"\1/gs, "")
