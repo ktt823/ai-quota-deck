@@ -1,8 +1,10 @@
 import { duration, translateLabel, translateMessage, translatePlan } from "./i18n.js";
 import {
+  aboutToBeWasted,
   aheadOfPace,
   compactWindowLabel,
   displayedPercent,
+  flashingProviders,
   hoverWindows,
   needsBrowserTab,
   quotaTone,
@@ -74,13 +76,15 @@ function describe(window_) {
       : " · 重置中"
     : "";
   const pace = aheadOfPace(window_, nowSec()) ? " · 用得比進度快" : "";
-  return `${translateLabel(window_.label)}：${displayLabel} ${Math.round(percent)}%${reset}${pace}`;
+  const waste = aboutToBeWasted(window_, nowSec()) ? " · 快重置了，不用就浪費" : "";
+  return `${translateLabel(window_.label)}：${displayLabel} ${Math.round(percent)}%${reset}${pace}${waste}`;
 }
 
 function renderMetric(window_) {
   const ahead = aheadOfPace(window_, nowSec());
   const tone = quotaTone(window_.percent, window_.severity);
-  const metric = el("span", `widget-metric ${tone === "ok" && ahead ? "warning" : tone}`);
+  const waste = aboutToBeWasted(window_, nowSec());
+  const metric = el("span", `widget-metric ${waste ? "waste" : tone === "ok" && ahead ? "warning" : tone}`);
   const percent = displayedPercent(window_.percent, preferences.usage_display);
   metric.title = describe(window_);
   const figure = el("span", "metric-figure");
@@ -91,11 +95,11 @@ function renderMetric(window_) {
   return metric;
 }
 
-function renderProvider(provider, quota) {
+function renderProvider(provider, quota, flashing) {
   const needsTab = needsBrowserTab(provider.id, quota, nowSec());
   const row = el(
     "section",
-    `widget-provider${needsTab ? " needs-tab" : quota?.stale ? " cached" : ""}`,
+    `widget-provider${needsTab ? " needs-tab" : quota?.stale ? " cached" : ""}${flashing ? " flashing" : ""}`,
   );
   const identity = el("div", "provider-identity");
   const name = el(needsTab ? "button" : "span", "provider-name");
@@ -174,7 +178,7 @@ function scheduleResize() {
     resizeFrame = null;
     const width = preferences.strip ? stripContentWidth() : widgetContentWidth();
     const height = preferences.strip
-      ? 40
+      ? document.documentElement.dataset.rows === "2" ? 62 : 40
       : Math.ceil(widgetEl.getBoundingClientRect().height + 12);
     void invoke("resize_widget", { width, height }).catch(() => {});
   });
@@ -242,22 +246,24 @@ function widgetContentWidth() {
 }
 
 function stripContentWidth() {
-  const providerWidth = [...providersEl.querySelectorAll(".widget-provider")].reduce(
-    (total, row) => {
-      const style = getComputedStyle(row);
-      return (
-        total +
-        horizontalExtras(row) +
-        visibleChildrenWidth(row.querySelector(".provider-identity")) +
-        number(style.columnGap) +
-        metricsWidth(row.querySelector(".widget-metrics"))
-      );
-    },
-    0,
-  );
-  const controlsWidth = horizontalExtras(dragHandleEl) + visibleChildrenWidth(dragHandleEl);
+  const cells = [...providersEl.querySelectorAll(".widget-provider")].map((row) => {
+    const style = getComputedStyle(row);
+    return (
+      horizontalExtras(row) +
+      visibleChildrenWidth(row.querySelector(".provider-identity")) +
+      number(style.columnGap) +
+      metricsWidth(row.querySelector(".widget-metrics"))
+    );
+  });
+  // Every column is as wide as its widest cell.
+  const columns = number(getComputedStyle(providersEl).getPropertyValue("--columns")) || 1;
+  const providerWidth = Array.from({ length: columns }, (_, column) =>
+    Math.max(0, ...cells.filter((_, index) => index % columns === column)),
+  ).reduce((total, width) => total + Math.ceil(width), 0);
+  const controlsEl = dragHandleEl.querySelector(".widget-controls");
+  const controlsWidth = horizontalExtras(dragHandleEl) + controlsEl.getBoundingClientRect().width;
   return Math.ceil(
-    providerWidth +
+    (cells.length ? providerWidth : providersEl.scrollWidth) +
       controlsWidth +
       horizontalExtras(widgetEl) +
       horizontalExtras(document.body),
@@ -271,9 +277,14 @@ function render() {
     preferences.hidden_providers,
   );
   const allHidden = WIDGET_PROVIDERS.every(({ id }) => preferences.hidden_providers.includes(id));
+  // The taskbar only has room for one row.
+  const twoRows = preferences.strip && !preferences.taskbar_overlay && configured.length > 1;
+  document.documentElement.dataset.rows = twoRows ? "2" : "1";
+  providersEl.style.setProperty("--columns", Math.ceil(configured.length / (twoRows ? 2 : 1)) || 1);
+  const flashing = flashingProviders(snapshot.alerts, nowSec());
   providersEl.replaceChildren(
     ...(configured.length
-      ? configured.map((provider) => renderProvider(provider, snapshot.results[provider.id]))
+      ? configured.map((provider) => renderProvider(provider, snapshot.results[provider.id], flashing.has(provider.id)))
       : [el("p", "widget-empty", allHidden ? "已隱藏所有服務" : "沒有偵測到服務")]),
   );
   statusEl.textContent = age(snapshot.updatedAt);

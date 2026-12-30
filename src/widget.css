@@ -10,6 +10,8 @@
   --ok: #27ae60;
   --warning: #d88700;
   --critical: #e74c3c;
+  --waste: #1f6fd6;
+  --flash: #f6d58a;
   --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", system-ui, sans-serif;
 }
 
@@ -23,6 +25,8 @@
   --rule: rgba(255, 255, 255, 0.08);
   --hover: rgba(255, 255, 255, 0.12);
   --warning: #f39c12;
+  --waste: #6fb1ff;
+  --flash: #6b5420;
 }
 
 * {
@@ -215,6 +219,17 @@ body {
   }
 }
 
+/* Something about this provider was just announced. */
+.flashing {
+  animation: flash 1.4s ease-in-out 12;
+}
+
+@keyframes flash {
+  50% {
+    background: var(--flash);
+  }
+}
+
 .provider-identity,
 .widget-metrics,
 .widget-metric {
@@ -306,6 +321,13 @@ body {
   color: var(--warning);
 }
 
+/* Plenty left and about to reset. */
+.widget-metric.waste .metric-value {
+  color: var(--waste);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .widget-metric.critical .metric-value,
 .provider-state.problem {
   color: var(--critical);
@@ -344,11 +366,15 @@ body {
   cursor: move;
 }
 
+:root[data-mode="strip"][data-rows="2"] .widget {
+  height: 54px;
+}
+
 :root[data-mode="strip"] .widget-head {
   order: 2;
   flex: 0 0 auto;
   min-height: 30px;
-  padding: 0 6px;
+  padding: 0 4px;
   border-bottom: 0;
   border-left: 1px solid var(--rule);
 }
@@ -361,8 +387,14 @@ body {
 }
 
 :root[data-mode="strip"] .widget-controls {
-  gap: 3px;
+  display: grid;
+  grid-auto-flow: column;
+  gap: 2px;
   margin-left: 0;
+}
+
+:root[data-mode="strip"][data-rows="2"] .widget-controls {
+  grid-template-rows: repeat(2, auto);
 }
 
 :root[data-mode="strip"] .widget-controls button {
@@ -371,34 +403,36 @@ body {
 }
 
 :root[data-mode="strip"] .widget-providers {
-  display: flex;
+  display: grid;
   flex: 1;
-  justify-content: center;
+  grid-template-columns: repeat(var(--columns, 1), auto);
+  align-content: stretch;
   min-width: 0;
   min-height: 30px;
   overflow: hidden;
 }
 
 :root[data-mode="strip"] .widget-provider {
-  flex: 0 0 auto;
   grid-template-columns: max-content max-content;
-  column-gap: 9px;
-  max-width: none;
+  column-gap: 8px;
   min-width: 0;
-  min-height: 30px;
-  padding: 0 10px;
+  min-height: 0;
+  padding: 0 9px;
   border-right: 1px solid var(--rule);
-  border-bottom: 0;
 }
 
-:root[data-mode="strip"] .widget-provider:last-child {
-  border-right: 0;
-}
-
-/* Every figure keeps room for the second line, so percentages line up across
-   providers whether or not they have a reset time. */
+/* One row: every figure keeps room for the reset time, so percentages line up
+   whether or not they have one. */
 :root[data-mode="strip"] .metric-figure {
   min-height: 22px;
+}
+
+/* Two rows are too low for that; the time follows its percentage. */
+:root[data-mode="strip"][data-rows="2"] .metric-figure {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 4px;
+  min-height: 0;
 }
 
 :root[data-mode="strip"] .widget-empty {

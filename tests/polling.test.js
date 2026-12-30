@@ -14,9 +14,11 @@ import {
   settleProviders,
 } from "../src/polling.js";
 import {
+  aboutToBeWasted,
   aheadOfPace,
   compactWindowLabel,
   displayedPercent,
+  flashingProviders,
   hoverWindows,
   needsBrowserTab,
   quotaTone,
@@ -280,4 +282,25 @@ test("the missing-tab wording matches what the backend sends", () => {
     .map((name) => read(`src-tauri/src/${name}.rs`))
     .join("");
   for (const text of wording) assert.ok(backend.includes(`"${text}"`), text);
+});
+
+test("a weekly window with plenty left is flagged only in its last day", () => {
+  const now = 1_798_600_000;
+  const weekly = { label: "Weekly", window_seconds: 604_800, percent: 60, resets_at: now + 80_000 };
+  assert.equal(aboutToBeWasted(weekly, now), true);
+  assert.equal(aboutToBeWasted({ ...weekly, percent: 61 }, now), false);
+  assert.equal(aboutToBeWasted({ ...weekly, resets_at: now + 90_000 }, now), false);
+  assert.equal(aboutToBeWasted({ ...weekly, window_seconds: 18_000 }, now), false);
+  assert.equal(aboutToBeWasted({ ...weekly, resets_at: null }, now), false);
+});
+
+test("the strip flashes for recent warnings, not for good news or old ones", () => {
+  const now = 1_798_600_000;
+  const alerts = [
+    { provider: "codex", kind: "low", at: now - 60 },
+    { provider: "claude", kind: "back", at: now - 60 },
+    { provider: "gemini", kind: "low", at: now - 700 },
+  ];
+  assert.deepEqual([...flashingProviders(alerts, now)], ["codex"]);
+  assert.deepEqual([...flashingProviders(undefined, now)], []);
 });

@@ -53,6 +53,22 @@ fn hub_address(app: &AppHandle) -> Option<String> {
     app.state::<widget::WidgetState>().snapshot().ok()?.hub
 }
 
+#[tauri::command]
+fn hub_status(app: AppHandle) -> Option<hub::HubStatus> {
+    hub::status(hub_address(&app))
+}
+
+#[tauri::command]
+fn notify(app: AppHandle, body: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification()
+        .builder()
+        .title("AI 額度")
+        .body(body)
+        .show()
+        .map_err(|error| error.to_string())
+}
+
 /// Saves the quota hub's address after it has answered once. Empty removes it.
 #[tauri::command]
 async fn set_hub(app: AppHandle, address: String) -> Result<widget::WidgetPreferences, String> {
@@ -477,6 +493,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(widget::WidgetState::load())
         .setup(|app| {
             #[cfg(desktop)]
@@ -567,6 +584,8 @@ pub fn run() {
             set_provider_hidden,
             set_usage_display,
             set_hub,
+            hub_status,
+            notify,
             open_dashboard
         ])
         .run(tauri::generate_context!())

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::native_host;
@@ -25,6 +25,8 @@ const MAX_RESPONSE_BYTES: u64 = 512 * 1024;
 const FRESH_MAX_AGE_SECONDS: i64 = 15 * 60;
 const MAX_WINDOWS: usize = 8;
 const MAX_LABEL_CHARS: usize = 60;
+const MAX_ALERTS: usize = 50;
+const MAX_ALERT_CHARS: usize = 200;
 
 static SYNC_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static LAST_SYNC: Mutex<Option<Instant>> = Mutex::new(None);
@@ -44,10 +46,36 @@ struct CliPayload {
     windows: Vec<QuotaWindow>,
 }
 
+/// Something the hub decided is worth telling the user. It decides once for
+/// all computers; this PC only shows it.
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Alert {
+    id: String,
+    at: i64,
+    kind: String,
+    provider: String,
+    text: String,
+}
+
+#[derive(Default, Serialize)]
+pub struct HubStatus {
+    alerts: Vec<Alert>,
+    /// Consecutive checks that did not reach the hub.
+    misses: u32,
+}
+
+static STATUS: Mutex<HubStatus> = Mutex::new(HubStatus {
+    alerts: Vec::new(),
+    misses: 0,
+});
+
 #[derive(Deserialize)]
 struct Snapshot {
     version: u32,
     providers: Providers,
+    /// Absent from hubs older than 0.7.
+    #[serde(default)]
+    alerts: Vec<Alert>,
 }
 
 #[derive(Deserialize)]
@@ -127,6 +155,13 @@ pub async fn read(address: &str) -> Result<(), String> {
             }
         }
     }
+    let mut alerts = snapshot.alerts;
+    alerts.retain(|alert| alert.text.chars().count() <= MAX_ALERT_CHARS);
+    let surplus = alerts.len().saturating_sub(MAX_ALERTS);
+    alerts.drain(..surplus);
+    if let Ok(mut status) = STATUS.lock() {
+        *status = HubStatus { alerts, misses: 0 };
+    }
     Ok(())
 }
 
@@ -140,10 +175,24 @@ pub async fn sync(address: Option<String>) {
         return;
     }
     // Unreachable is normal while the PC is offline; the cards show their age.
-    let _ = read(&address).await;
+    if read(&address).await.is_err() {
+        if let Ok(mut status) = STATUS.lock() {
+            status.misses = status.misses.saturating_add(1);
+        }
+    }
     if let Ok(mut last) = LAST_SYNC.lock() {
         *last = Some(Instant::now());
     }
+}
+
+/// `None` when no hub is set up.
+pub fn status(address: Option<String>) -> Option<HubStatus> {
+    address?;
+    let status = STATUS.lock().ok()?;
+    Some(HubStatus {
+        alerts: status.alerts.clone(),
+        misses: status.misses,
+    })
 }
 
 /// The hub's reading of a provider it asks through an official CLI, while it is

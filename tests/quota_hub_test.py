@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -13,6 +14,8 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 os.environ["QUOTA_HUB_HOME"] = tempfile.mkdtemp()
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "mac-hub"))
 spec = importlib.util.spec_from_file_location(
     "quota_hub", Path(__file__).resolve().parent.parent / "mac-hub" / "quota_hub.py"
 )
@@ -30,6 +33,9 @@ def frame(message):
 
 
 class QuotaHub(unittest.TestCase):
+    def setUp(self):
+        shutil.rmtree(hub.DATA, ignore_errors=True)
+
     def test_chrome_pushes_are_stored_and_older_ones_ignored(self):
         now = int(time.time())
         sink = io.BytesIO()
@@ -107,6 +113,84 @@ class QuotaHub(unittest.TestCase):
         finally:
             os.environ["PATH"] = path
             hub.PROBLEMS.clear()
+
+
+class Alerts(unittest.TestCase):
+    NOW = 1_798_600_000
+
+    def setUp(self):
+        self.state = {}
+
+    def check(self, minutes, session, weekly=50, resets=3600, week_resets=300_000, provider="codex", age=0):
+        """`resets` 從 NOW 起算。"""
+        now = self.NOW + minutes * 60
+        windows = [
+            {"label": "Session (5h)", "percent": session, "resets_at": self.NOW + resets, "window_seconds": 18000},
+            {"label": "Weekly", "percent": weekly, "resets_at": self.NOW + week_resets, "window_seconds": 604800},
+        ]
+        reading = {provider: {"observed_at": now - age, "payload": {"windows": windows}}}
+        return [a["kind"] for a in hub.alerts.check(self.state, reading, now, self.NOW - 9999)]
+
+    def test_low_out_and_back_are_each_said_once(self):
+        self.assertEqual(self.check(0, 50), [])
+        self.assertEqual(self.check(1, 81), ["low"])
+        self.assertEqual(self.check(2, 85), [])
+        self.assertEqual(self.check(3, 100), ["out"])
+        self.assertEqual(self.check(4, 100), [])
+        self.assertEqual(self.check(61, 0, resets=90000), ["back"])
+        self.assertEqual(self.check(62, 0, resets=90060), [])
+        self.assertEqual(self.check(90, 82, resets=90060), ["low"])
+
+    def test_a_reset_does_not_help_while_the_week_is_used_up(self):
+        self.check(0, 100, weekly=100)
+        self.assertEqual(self.check(61, 0, weekly=100, resets=90000), [])
+
+    def test_a_reset_without_running_out_is_not_news(self):
+        self.check(0, 85)
+        self.assertEqual(self.check(61, 0, resets=90000), [])
+
+    def test_weekly_quota_about_to_be_wasted(self):
+        self.assertEqual(self.check(0, 0, weekly=50, week_resets=23 * 3600), ["waste"])
+        self.assertEqual(self.check(5, 0, weekly=50, week_resets=23 * 3600), [])
+        self.state = {}
+        self.assertEqual(self.check(0, 0, weekly=70, week_resets=23 * 3600), [])
+
+    def test_missing_data_is_said_once_until_it_returns(self):
+        self.assertEqual(self.check(0, 0, age=1900), ["stale"])
+        self.assertEqual(self.check(5, 0, age=2200), [])
+        self.assertEqual(self.check(6, 0), [])
+        self.assertEqual(self.check(50, 0, age=1900), ["stale"])
+
+    def test_browser_readings_are_understood(self):
+        claude = hub.alerts.windows_of("claude", {"limits": [
+            {"kind": "session", "percent": 48.0, "resets_at": "2026-12-30T10:20:00.123456+00:00", "scope": None},
+            {"kind": "weekly_scoped", "percent": 9, "resets_at": None, "scope": {"model": {"display_name": "Opus"}}}]})
+        self.assertEqual([w["title"] for w in claude], ["5 小時", "每週（Opus）"])
+        self.assertEqual(claude[0]["resets_at"], 1798626000)
+        gemini = hub.alerts.windows_of("gemini", {"ratio5h": 0.5, "resetTime5h": 5, "ratio7d": 0, "resetTime7d": 6})
+        self.assertEqual([w["percent"] for w in gemini], [50.0, 0])
+
+    def test_unsent_alerts_are_retried_and_then_sent_once(self):
+        hub.store(push("codex", windows=[{"label": "Weekly", "percent": 90, "resets_at": None, "window_seconds": 604800}]), hub.COMMANDS)
+        hub.save(hub.HOME / "telegram.json", {"token": "secret", "chat": 1})
+        calls, real = [], hub.alerts.telegram
+
+        def fake(token, method, **values):
+            calls.append(values["text"])
+            if len(calls) == 1:
+                raise hub.alerts.TelegramError("x")
+
+        hub.alerts.telegram = fake
+        try:
+            with self.assertRaises(hub.alerts.TelegramError):
+                hub.check_alerts(0)
+            hub.check_alerts(0)
+            hub.check_alerts(0)
+        finally:
+            hub.alerts.telegram = real
+        self.assertEqual(calls, ["🟠 Codex 每週只剩 10%。"] * 2)
+        self.assertNotIn("secret", json.dumps(hub.snapshot()))
+        self.assertEqual(hub.snapshot()["alerts"][0]["kind"], "low")
 
 
 if __name__ == "__main__":

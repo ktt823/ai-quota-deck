@@ -724,6 +724,12 @@ reading under 15 minutes old is used as is, otherwise this PC asks for itself.
 Traffic is plain HTTP
 because the tailnet already encrypts it.
 
+`mac-hub/alerts.py` decides what is worth announcing, once per quota window and
+kind, and sends it to Telegram. The same alerts are in `/quota.json`; each deck
+shows new ones as a Windows notification and flashes the provider. The deck
+judges only one thing itself, that the hub stopped answering, because a stopped
+hub cannot report it.
+
 ## 7. Antigravity
 
 Antigravity is a third answer to the §1 question. The credential is neither on

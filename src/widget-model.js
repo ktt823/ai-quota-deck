@@ -51,6 +51,24 @@ export function aheadOfPace(window_, nowSeconds) {
   return pace !== null && window_.percent > pace + PACE_TOLERANCE;
 }
 
+// A weekly window that is about to reset with plenty left is worth using up.
+// Same rule as WASTE_* in mac-hub/alerts.py.
+export function aboutToBeWasted(window_, nowSeconds) {
+  const left = (window_.resets_at ?? 0) - nowSeconds;
+  return window_.window_seconds === 604_800 && left > 0 && left <= 86_400 && window_.percent <= 60;
+}
+
+// Which providers the strip should flash: an alert from the last few minutes.
+const FLASH_SECONDS = 10 * 60;
+
+export function flashingProviders(alerts = [], nowSeconds) {
+  return new Set(
+    alerts
+      .filter(({ at, kind }) => kind !== "back" && nowSeconds - at < FLASH_SECONDS)
+      .map(({ provider }) => provider),
+  );
+}
+
 // Clock time at which a five-hour window resets. An untouched window has no
 // real deadline: the provider reports "five hours from now", which keeps moving.
 export function sessionResetTime(window_, nowSeconds) {

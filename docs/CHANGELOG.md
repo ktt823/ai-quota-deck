@@ -4,6 +4,14 @@ Entries up to v0.3.6 are upstream AI Quota Deck by Joshua Wang; later ones belon
 
 ---
 
+## v0.7.0 - 2026-12-30
+
+- 橫條改成兩行、一行兩家，寬度約少三分之一。釘選在工作列上時維持一行。
+- 通知（需要 Mac 額度中心）：剩 20%、用完、用完後重置、每週額度一天內要重置卻還剩 40% 以上、超過 30 分鐘沒有新資料。由 Mac 統一判斷，送到 Telegram 與 Windows 通知，橫條也會閃爍。
+- 快要浪費掉的每週額度以藍色底線標示。
+
+---
+
 ## v0.6.0 - 2026-12-29
 
 - 新增 Mac 額度中心（`mac-hub/`）：由常開的 Mac 統一讀取 Claude、Codex、Antigravity、Gemini，各台面板透過 Tailscale 讀取。在「AI 來源與顯示」填入 Mac 的位址即可啟用。

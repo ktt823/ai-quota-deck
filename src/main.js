@@ -679,6 +679,7 @@ function publishWidgetSnapshot() {
     updatedAt: lastUpdatedAt?.getTime() ?? null,
     theme: document.documentElement.dataset.theme,
     updateVersion,
+    alerts: hubAlerts,
   }).catch(() => {});
 }
 
@@ -687,6 +688,8 @@ function publishWidgetSnapshot() {
 const results = {};
 const schedule = {};
 const awaitingPage = new Set();
+let hubAlerts = [];
+let hubReportedDown = false;
 let updateVersion = null;
 let inFlight = false;
 let lastUpdatedAt = null;
@@ -841,9 +844,37 @@ async function refresh(providers = activeProviders(), { markUpdated = true } = {
     },
   );
 
+  await announceHubAlerts().catch(() => {});
   render();
   inFlight = false;
   updateRefreshStatus();
+}
+
+// The hub decides what to announce and also sends it to Telegram; this shows
+// the same alerts here. Old ones are skipped, so starting the PC is quiet.
+const ANNOUNCE_SECONDS = 30 * 60;
+// About half an hour of three-minute checks.
+const HUB_DOWN_MISSES = 10;
+
+async function announceHubAlerts() {
+  const status = await invoke("hub_status");
+  hubAlerts = status?.alerts ?? [];
+  if (!status) return;
+
+  const announced = Number(localStorage.getItem("announced-alert")) || 0;
+  const fresh = hubAlerts.filter(
+    ({ at }) => at > announced && nowSec() - at < ANNOUNCE_SECONDS,
+  );
+  if (fresh.length) {
+    localStorage.setItem("announced-alert", String(Math.max(...fresh.map(({ at }) => at))));
+    await invoke("notify", { body: fresh.map(({ text }) => text).join("\n") });
+  }
+
+  const down = status.misses >= HUB_DOWN_MISSES;
+  if (down && !hubReportedDown) {
+    await invoke("notify", { body: "約半小時連不到 Mac mini，額度可能不是最新的。" });
+  }
+  hubReportedDown = down;
 }
 
 function scheduleNextRefresh() {

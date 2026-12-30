@@ -22,10 +22,12 @@ const MIN_WIDGET_HEIGHT: f64 = 72.0;
 // clamp; the companion still shrinks to its measured content when fewer are on.
 const MAX_WIDGET_HEIGHT: f64 = 360.0;
 const DEFAULT_STRIP_WIDTH: f64 = 560.0;
-const MIN_STRIP_WIDTH: f64 = 300.0;
+const MIN_STRIP_WIDTH: f64 = 160.0;
 // Seven providers with every window showing measure about 970 px.
 const MAX_STRIP_WIDTH: f64 = 1200.0;
+/// One row, which also fits over the taskbar, and two rows.
 const STRIP_HEIGHT: f64 = 40.0;
+const TWO_ROW_STRIP_HEIGHT: f64 = 62.0;
 const SCREEN_MARGIN: i32 = 24;
 const USER_DRAG_WINDOW: Duration = Duration::from_secs(30);
 const PROGRAMMATIC_MOVE_WINDOW: Duration = Duration::from_secs(5);
@@ -634,7 +636,9 @@ pub fn resize(
         } else {
             DEFAULT_STRIP_WIDTH
         };
-        LogicalSize::new(width, STRIP_HEIGHT)
+        let two_rows = height > STRIP_HEIGHT && !preferences.taskbar_overlay;
+        let height = if two_rows { TWO_ROW_STRIP_HEIGHT } else { STRIP_HEIGHT };
+        LogicalSize::new(width, height)
     } else {
         let width = if width.is_finite() {
             width.clamp(MIN_WIDGET_WIDTH, MAX_WIDGET_WIDTH)

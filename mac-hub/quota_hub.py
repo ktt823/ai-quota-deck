@@ -2,6 +2,7 @@
 """AI 額度中心：由一台常開的 Mac 統一讀取額度，其他電腦與手機都向它拿。
 
   python3 quota_hub.py install     安裝（或更新）並啟動
+  python3 quota_hub.py telegram    設定 Telegram 通知
   python3 quota_hub.py status      查看目前收到的資料
   python3 quota_hub.py uninstall   停止並移除自動啟動與 Chrome 連線
 
@@ -9,6 +10,7 @@
 相容 macOS 內建的 Python 3.9，不需要安裝任何套件。
 """
 import calendar
+import getpass
 import ipaddress
 import json
 import os
@@ -23,6 +25,8 @@ import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import alerts
 
 PORT = 8787
 HOST_NAME = "io.github.ktt823.ai_quota_deck"
@@ -56,6 +60,22 @@ def read(provider):
         return None
 
 
+def load(name):
+    try:
+        return json.loads((HOME / name).read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save(path, value):
+    """一次寫完再換上去；暫存檔只有自己讀得到。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, staging = tempfile.mkstemp(dir=str(path.parent))
+    with os.fdopen(handle, "w", encoding="utf-8") as file:
+        json.dump(value, file, ensure_ascii=False)
+    os.replace(staging, path)
+
+
 def store(message, allowed):
     """收下較新的額度；格式不對就拒絕。"""
     if not isinstance(message, dict) or message.get("provider") not in allowed:
@@ -69,12 +89,8 @@ def store(message, allowed):
     previous = read(provider)
     if previous and previous["observed_at"] >= observed:
         return
-    DATA.mkdir(parents=True, exist_ok=True)
     kept = {key: message[key] for key in ("version", "provider", "observed_at", "payload")}
-    handle, staging = tempfile.mkstemp(dir=str(DATA))
-    with os.fdopen(handle, "w", encoding="utf-8") as file:
-        json.dump(kept, file)
-    os.replace(staging, DATA / (provider + ".json"))
+    save(DATA / (provider + ".json"), kept)
 
 
 def snapshot():
@@ -83,6 +99,7 @@ def snapshot():
         "version": 1,
         "providers": {key: value for key, value in found.items() if value},
         "problems": dict(PROBLEMS),
+        "alerts": load("alerts.json").get("alerts", []),
     }
 
 
@@ -237,6 +254,66 @@ def keep_reading():
         time.sleep(READ_EVERY)
 
 
+# ── 通知 ────────────────────────────────────────────────────────────────────
+
+def check_alerts(started):
+    now = int(time.time())
+    state = load("alerts.json")
+    readings = {provider: read(provider) for provider in BROWSER + COMMANDS}
+    alerts.check(state, {key: value for key, value in readings.items() if value}, now, started)
+    # 先存再送：寧可漏一則，也不要每分鐘重複同一則。
+    save(HOME / "alerts.json", state)
+    settings = load("telegram.json")
+    # 沒送成功的，一小時內會再試。
+    waiting = [item for item in state["alerts"] if not item.get("sent") and now - item["at"] < 3600]
+    if settings and waiting:
+        alerts.send(settings, waiting, now)
+        for item in waiting:
+            item["sent"] = True
+        save(HOME / "alerts.json", state)
+
+
+def keep_checking():
+    started = time.time()
+    while True:
+        time.sleep(60)
+        try:
+            check_alerts(started)
+        except Exception as error:  # 通知壞掉不能影響讀額度。
+            print("通知失敗：%s" % (error if isinstance(error, alerts.TelegramError) else type(error).__name__), file=sys.stderr, flush=True)
+
+
+def telegram():
+    print("1. 在 Telegram 找 @BotFather，傳 /newbot，照指示建立機器人。")
+    print("2. 它會給你一串金鑰（token）。貼在下面，畫面不會顯示。直接按 Enter 則停用通知。\n")
+    token = getpass.getpass("金鑰：").strip()
+    target = HOME / "telegram.json"
+    if not token:
+        if target.exists():
+            target.unlink()
+        print("已停用 Telegram 通知。")
+        return
+    try:
+        name = alerts.telegram(token, "getMe")["username"]
+        print("\n3. 用手機打開 https://t.me/%s，按「開始」或傳任何一句話給它。等待中…" % name)
+        chat = None
+        for _ in range(60):
+            for update in alerts.telegram(token, "getUpdates"):
+                message = update.get("message") or {}
+                if (message.get("chat") or {}).get("type") == "private":
+                    chat = message["chat"]
+            if chat:
+                break
+            time.sleep(3)
+        if not chat:
+            sys.exit("等了 3 分鐘沒有收到訊息，請再執行一次。")
+        alerts.telegram(token, "sendMessage", chat_id=chat["id"], text="AI 額度通知設定好了 ✅")
+    except alerts.TelegramError as error:
+        sys.exit("設定失敗：%s" % error)
+    save(target, {"token": token, "chat": chat["id"]})
+    print("完成，通知會送給 %s。手機應該已經收到一則測試訊息。" % (chat.get("first_name") or "你"))
+
+
 # ── Chrome 連線（由擴充功能啟動） ───────────────────────────────────────────
 
 def native_host(origin, source, sink):
@@ -301,6 +378,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def serve(port=PORT):
     threading.Thread(target=keep_reading, daemon=True).start()
+    threading.Thread(target=keep_checking, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
 
 
@@ -343,7 +421,7 @@ def install():
         if not (bridge / "manifest.json").is_file():
             sys.exit("找不到 browser-bridge 資料夾，請重新下載完整的專案。")
         HOME.mkdir(parents=True, exist_ok=True)
-        for name in ("quota_hub.py", "phone.html"):
+        for name in ("quota_hub.py", "alerts.py", "phone.html"):
             shutil.copyfile(source / name, HOME / name)
         # 直接覆蓋檔案：Chrome 載入的就是這個資料夾。
         for name in ["manifest.json"] + ["src/" + item.name for item in (bridge / "src").glob("*.js")]:
@@ -422,6 +500,7 @@ def install():
 
 def status():
     print("服務：%s" % ("執行中" if answers() else "沒有回應"))
+    print("Telegram 通知：%s" % ("已設定" if load("telegram.json") else "未設定（執行 telegram 來設定）"))
     print("Tailscale 位址：%s" % (tailscale_address() or "找不到"))
     read_commands()
     for name, problem in PROBLEMS.items():
@@ -445,7 +524,7 @@ def main():
     command = sys.argv[1] if len(sys.argv) > 1 else ""
     if command.startswith("chrome-extension://"):
         native_host(command, sys.stdin.buffer, sys.stdout.buffer)
-    elif command in ("install", "status", "uninstall", "serve"):
+    elif command in ("install", "telegram", "status", "uninstall", "serve"):
         globals()[command]()
     else:
         print(__doc__)
