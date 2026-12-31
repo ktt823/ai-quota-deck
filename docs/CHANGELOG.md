@@ -4,6 +4,12 @@ Entries up to v0.3.6 are upstream AI Quota Deck by Joshua Wang; later ones belon
 
 ---
 
+## Mac 額度中心網頁 - 2026-12-31
+
+- 網頁可以切換「精簡」與「完整」。精簡版跟 Windows 橫條一樣一行兩家。Windows 程式沒有變動。
+
+---
+
 ## v0.7.1 - 2026-12-31
 
 - 修正：兩行橫條靠近螢幕下緣時會被工作列遮住，現在會蓋在工作列上面，位置不變。

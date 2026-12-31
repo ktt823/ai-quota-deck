@@ -72,6 +72,9 @@ class QuotaHub(unittest.TestCase):
         self.assertEqual(ask("POST", "/quota.json")[0], 501)
         self.assertEqual(ask("GET", "/../quota_hub.py")[0], 404)
         self.assertIn("AI 剩餘額度".encode(), ask("GET", "/")[1])
+        for logo in hub.LOGOS:
+            self.assertIn(b"<svg", ask("GET", logo)[1])
+        self.assertEqual(ask("GET", "/logos/../phone.html")[0], 404)
         answer = json.loads(ask("GET", "/quota.json")[1])
         self.assertIn("gemini", answer["providers"])
         self.assertEqual(answer["problems"], {"codex": "x"})

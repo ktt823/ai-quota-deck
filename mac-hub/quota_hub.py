@@ -349,6 +349,9 @@ def is_allowed(address):
     return ip.is_loopback or any(ip in network for network in TAILNET)
 
 
+LOGOS = ["/logos/%s.svg" % name for name in ("claude", "codex", "antigravity", "gemini")]
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 15
 
@@ -373,6 +376,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             page = Path(__file__).resolve().with_name("phone.html").read_bytes()
             return self.answer(200, page, "text/html; charset=utf-8")
+        if path in LOGOS:
+            folder = Path(__file__).resolve().parent
+            folder = folder if (folder / "logos").is_dir() else folder.parent / "src"
+            return self.answer(200, (folder / path[1:]).read_bytes(), "image/svg+xml")
         return self.answer(404)
 
 
@@ -423,6 +430,9 @@ def install():
         HOME.mkdir(parents=True, exist_ok=True)
         for name in ("quota_hub.py", "alerts.py", "phone.html"):
             shutil.copyfile(source / name, HOME / name)
+        (HOME / "logos").mkdir(exist_ok=True)
+        for logo in LOGOS:
+            shutil.copyfile(source.parent / "src" / logo[1:], HOME / logo[1:])
         # 直接覆蓋檔案：Chrome 載入的就是這個資料夾。
         for name in ["manifest.json"] + ["src/" + item.name for item in (bridge / "src").glob("*.js")]:
             target = HOME / "browser-bridge" / name
