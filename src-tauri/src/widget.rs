@@ -384,15 +384,15 @@ fn clamped_position(
     ))
 }
 
-/// Where a strip that grew must start so its controls stay on the monitor.
-fn fit_horizontally(x: i32, width: u32, screen: ScreenRect) -> i32 {
-    let max_x = i64::from(screen.x) + i64::from(screen.width) - i64::from(width);
-    i64::from(x).min(max_x).max(i64::from(screen.x)) as i32
+/// The nearest start at which `length` fits between `start` and `start + room`.
+fn fit(wanted: i32, length: u32, start: i32, room: u32) -> i32 {
+    let last = i64::from(start) + i64::from(room) - i64::from(length);
+    i64::from(wanted).min(last).max(i64::from(start)) as i32
 }
 
-/// Shifts a user-placed companion left when its content outgrew the monitor it
-/// is on, and back towards the saved place when the content shrinks again. It
-/// never changes the height, the monitor or the saved position.
+/// Moves a user-placed companion left or up when it would leave the monitor or
+/// slip under the taskbar, and back towards the saved place once it fits. It
+/// never changes the monitor or the saved position.
 fn keep_controls_visible(
     window: &WebviewWindow,
     state: &WidgetState,
@@ -411,12 +411,15 @@ fn keep_controls_visible(
     };
     let wanted = saved_position(preferences)
         .filter(|saved| screen.contains(saved.x, saved.y))
-        .map_or(current.x, |saved| saved.x);
-    let x = fit_horizontally(wanted, size.width, screen);
-    if x == current.x {
+        .map_or(current, |saved| PhysicalPosition::new(saved.x, saved.y));
+    let free = monitor.work_area();
+    let position = PhysicalPosition::new(
+        fit(wanted.x, size.width, free.position.x, free.size.width),
+        fit(wanted.y, size.height, free.position.y, free.size.height),
+    );
+    if position == current {
         return Ok(());
     }
-    let position = PhysicalPosition::new(x, current.y);
     state.expect_programmatic_position(position);
     window
         .set_position(position)
@@ -844,12 +847,14 @@ mod tests {
     }
 
     #[test]
-    fn a_companion_that_outgrew_the_monitor_moves_left_only_as_needed() {
-        let main = screen(0, 0, 2560, 1600);
-        assert_eq!(fit_horizontally(1591, 966, main), 1591);
-        assert_eq!(fit_horizontally(1591, 1460, main), 1100);
-        assert_eq!(fit_horizontally(100, 3000, main), 0);
-        assert_eq!(fit_horizontally(-900, 1000, screen(-1920, 0, 1920, 1080)), -1000);
+    fn a_companion_moves_only_as_far_as_it_must_to_fit() {
+        assert_eq!(fit(1591, 966, 0, 2560), 1591);
+        assert_eq!(fit(1591, 1460, 0, 2560), 1100);
+        assert_eq!(fit(100, 3000, 0, 2560), 0);
+        assert_eq!(fit(-900, 1000, -1920, 1920), -1000);
+        // One row sat just above the taskbar at 1504; two rows must go up.
+        assert_eq!(fit(1422, 80, 0, 1504), 1422);
+        assert_eq!(fit(1422, 124, 0, 1504), 1380);
     }
 
     #[test]

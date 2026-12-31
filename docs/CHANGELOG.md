@@ -4,6 +4,12 @@ Entries up to v0.3.6 are upstream AI Quota Deck by Joshua Wang; later ones belon
 
 ---
 
+## v0.7.1 - 2026-12-31
+
+- 修正：兩行橫條靠近螢幕下緣時會被工作列遮住，現在會自動往上移。
+
+---
+
 ## v0.7.0 - 2026-12-30
 
 - 橫條改成兩行、一行兩家，寬度約少三分之一。釘選在工作列上時維持一行。

@@ -142,9 +142,9 @@ coordinates. This is important on mixed-DPI desktops, where a physical window
 position and a temporarily virtualized monitor rectangle can use different
 scales; treating that mismatch as a disconnected display would snap the view to
 the default top-right position even though the saved coordinates were correct.
-The one adjustment is horizontal: a view that grew past the right edge of its
-current monitor is shifted left so its controls stay reachable. The saved
-position is not touched.
+The one adjustment: a view that would leave its current monitor or slip under
+the taskbar is shifted until it fits the work area. The saved position is not
+touched.
 
 ### Why the current bridge is a separate process, but not a second executable
 
