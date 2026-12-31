@@ -5,6 +5,9 @@
 //! Strip therefore remains an independent topmost tool window. While the user
 //! opts into this mode, this module keeps it inside the taskbar rectangle and
 //! restores its place in the topmost z-order after Explorer raises the taskbar.
+//!
+//! A Strip that is not pinned but was dropped over a taskbar gets only the last
+//! part: it stays where the user put it, above the taskbar.
 
 use crate::widget::{self, DisplayMode, WidgetPreferences, WidgetState, WINDOW_LABEL};
 use std::{mem::size_of, thread, time::Duration};
@@ -319,6 +322,26 @@ pub fn snap_with_preferences(
     Ok(())
 }
 
+/// Puts a freely placed Strip back above the taskbar it overlaps. Returns
+/// whether it overlaps one, so the caller knows how soon to look again.
+fn keep_above_taskbar(hwnd: HWND) -> bool {
+    let Some(bounds) = window_rect(hwnd) else {
+        return false;
+    };
+    let taskbars = taskbars();
+    let Some(taskbar) = taskbars.iter().find(|taskbar| {
+        taskbar_is_exposed(taskbar) && bounds.intersection(taskbar.bounds).is_some()
+    }) else {
+        return false;
+    };
+    let foreground = unsafe { GetForegroundWindow() };
+    if window_is_above(taskbar.hwnd, hwnd) && !foreground_is_fullscreen(foreground, hwnd, &taskbars)
+    {
+        let _ = raise_without_activation(hwnd);
+    }
+    true
+}
+
 pub fn watch(app: AppHandle) {
     thread::spawn(move || {
         let mut hidden_by_overlay = false;
@@ -344,7 +367,14 @@ pub fn watch(app: AppHandle) {
                     let _ = raise_without_activation(hwnd);
                 }
                 hidden_by_overlay = false;
-                thread::sleep(INACTIVE_CHECK_INTERVAL);
+                let over_taskbar = preferences.visible
+                    && preferences.mode() == DisplayMode::Strip
+                    && keep_above_taskbar(hwnd);
+                thread::sleep(if over_taskbar {
+                    ACTIVE_CHECK_INTERVAL
+                } else {
+                    INACTIVE_CHECK_INTERVAL
+                });
                 continue;
             }
 

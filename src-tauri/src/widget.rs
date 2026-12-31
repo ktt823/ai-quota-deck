@@ -390,9 +390,10 @@ fn fit(wanted: i32, length: u32, start: i32, room: u32) -> i32 {
     i64::from(wanted).min(last).max(i64::from(start)) as i32
 }
 
-/// Moves a user-placed companion left or up when it would leave the monitor or
-/// slip under the taskbar, and back towards the saved place once it fits. It
-/// never changes the monitor or the saved position.
+/// Moves a user-placed companion left or up when it would leave the monitor,
+/// and back towards the saved place once it fits. Covering the taskbar is fine;
+/// `taskbar_overlay` keeps a strip above it. The monitor and the saved position
+/// never change.
 fn keep_controls_visible(
     window: &WebviewWindow,
     state: &WidgetState,
@@ -412,10 +413,9 @@ fn keep_controls_visible(
     let wanted = saved_position(preferences)
         .filter(|saved| screen.contains(saved.x, saved.y))
         .map_or(current, |saved| PhysicalPosition::new(saved.x, saved.y));
-    let free = monitor.work_area();
     let position = PhysicalPosition::new(
-        fit(wanted.x, size.width, free.position.x, free.size.width),
-        fit(wanted.y, size.height, free.position.y, free.size.height),
+        fit(wanted.x, size.width, screen.x, screen.width),
+        fit(wanted.y, size.height, screen.y, screen.height),
     );
     if position == current {
         return Ok(());
@@ -852,9 +852,9 @@ mod tests {
         assert_eq!(fit(1591, 1460, 0, 2560), 1100);
         assert_eq!(fit(100, 3000, 0, 2560), 0);
         assert_eq!(fit(-900, 1000, -1920, 1920), -1000);
-        // One row sat just above the taskbar at 1504; two rows must go up.
-        assert_eq!(fit(1422, 80, 0, 1504), 1422);
-        assert_eq!(fit(1422, 124, 0, 1504), 1380);
+        // Over the taskbar is allowed, below the screen is not.
+        assert_eq!(fit(1422, 124, 0, 1600), 1422);
+        assert_eq!(fit(1520, 124, 0, 1600), 1476);
     }
 
     #[test]
